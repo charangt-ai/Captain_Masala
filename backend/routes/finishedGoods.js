@@ -27,17 +27,20 @@ router.post('/', protect, superAdmin, async (req, res) => {
 
     const year = new Date().getFullYear();
     const fgPrefix = `FG-CM-${year}-`;
-    const latestFg = await FinishedGoodsBatch.findOne({ batchNumber: new RegExp(`^${fgPrefix}`) })
-      .sort({ batchNumber: -1 })
-      .session(session);
+    const allYearFg = await FinishedGoodsBatch.find(
+      { batchNumber: new RegExp(`^${fgPrefix}`) },
+      { batchNumber: 1 }
+    ).session(session);
 
-    let nextFgSeq = 1;
-    if (latestFg && latestFg.batchNumber) {
-      const parts = latestFg.batchNumber.split('-');
-      const lastNum = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(lastNum)) nextFgSeq = lastNum + 1;
+    let maxFgSeq = 0;
+    for (const b of allYearFg) {
+      if (b.batchNumber) {
+        const parts = b.batchNumber.split('-');
+        const seq = parseInt(parts[parts.length - 1], 10);
+        if (!isNaN(seq) && seq > maxFgSeq) maxFgSeq = seq;
+      }
     }
-    const batchNumber = `${fgPrefix}${nextFgSeq.toString().padStart(4, '0')}`;
+    const batchNumber = `${fgPrefix}${(maxFgSeq + 1).toString().padStart(4, '0')}`;
 
     const fgBatch = new FinishedGoodsBatch({
       batchNumber,
