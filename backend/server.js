@@ -56,7 +56,7 @@ app.use('/api/batch-costing', batchCostingRoutes);
 setupCronJobs();
 
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', version: '2026.11.22.1', timestamp: new Date().toISOString() });
+  res.status(200).json({ status: 'ok', version: '2026.11.27.2', timestamp: new Date().toISOString() });
 });
 
 app.get('/', (req, res) => {
