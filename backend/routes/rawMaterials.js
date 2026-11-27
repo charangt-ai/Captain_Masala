@@ -34,7 +34,7 @@ router.get('/', protect, async (req, res) => {
 // @access  Private
 router.post('/', protect, async (req, res) => {
   try {
-    const { name, currentStock, unit, gst, supplierName, costPerUnit, totalCost } = req.body;
+    const { name, currentStock, unit, gst, supplierName, costPerUnit, totalCost, category } = req.body;
 
     let material = await RawMaterial.findOne({ name });
     const parsedStock = Number(currentStock) || 0;
@@ -51,6 +51,7 @@ router.post('/', protect, async (req, res) => {
       material.unit = unit || material.unit;
       material.gst = gst !== undefined ? Number(gst) : material.gst;
       material.supplierName = supplierName || material.supplierName;
+      if (category) material.category = category;
       material.lastUpdated = Date.now();
       await material.save();
     } else {
@@ -62,7 +63,8 @@ router.post('/', protect, async (req, res) => {
         gst: gst !== undefined ? Number(gst) : 0,
         supplierName,
         costPerUnit: parsedPrice,
-        totalCost: computedTotal
+        totalCost: computedTotal,
+        category: category || 'CORE_SPICE'
       });
       await material.save();
     }
@@ -74,12 +76,59 @@ router.post('/', protect, async (req, res) => {
   }
 });
 
+// @desc    Add inward stock / restock for an existing raw material
+// @route   POST /api/inventory/raw-materials/:id/inward
+// @access  Private
+router.post('/:id/inward', protect, async (req, res) => {
+  try {
+    const { additionalQuantity, costPerUnit, supplierName, notes } = req.body;
+    const material = await RawMaterial.findById(req.params.id);
+    if (!material) {
+      return res.status(404).json({ success: false, message: 'Material not found' });
+    }
+
+    const qtyToAdd = Number(additionalQuantity) || 0;
+    if (qtyToAdd <= 0) {
+      return res.status(400).json({ success: false, message: 'Quantity to add must be greater than 0' });
+    }
+
+    const newRate = costPerUnit !== undefined && Number(costPerUnit) > 0 ? Number(costPerUnit) : material.costPerUnit;
+
+    // Weighted average cost or update cost
+    material.currentStock += qtyToAdd;
+    if (newRate > 0) {
+      material.costPerUnit = newRate;
+    }
+    material.totalCost = material.currentStock * (material.costPerUnit || 0);
+    if (supplierName) material.supplierName = supplierName;
+    material.lastUpdated = Date.now();
+    await material.save();
+
+    // Log the inward addition
+    const InventoryLog = require('../models/InventoryLog');
+    const log = new InventoryLog({
+      productId: material._id.toString(),
+      productName: material.name,
+      changeQuantity: qtyToAdd,
+      type: 'Purchase',
+      notes: notes || `Restocked ${qtyToAdd} ${material.unit} at ₹${newRate}/${material.unit}${supplierName ? ` from ${supplierName}` : ''}`,
+      dateTime: new Date(),
+    });
+    await log.save();
+
+    res.status(200).json({ success: true, data: material });
+  } catch (error) {
+    console.error('Error adding inward stock:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+});
+
 // @desc    Update a raw material
 // @route   PUT /api/inventory/raw-materials/:id
 // @access  Private
 router.put('/:id', protect, async (req, res) => {
   try {
-    const { name, currentStock, unit, gst, supplierName, costPerUnit, totalCost } = req.body;
+    const { name, currentStock, unit, gst, supplierName, costPerUnit, totalCost, category } = req.body;
     let material = await RawMaterial.findById(req.params.id);
     if (!material) {
       return res.status(404).json({ success: false, message: 'Material not found' });
@@ -90,6 +139,7 @@ router.put('/:id', protect, async (req, res) => {
     material.unit = unit || material.unit;
     material.gst = gst !== undefined ? Number(gst) : material.gst;
     material.supplierName = supplierName || material.supplierName;
+    if (category) material.category = category;
     if (costPerUnit !== undefined) {
       material.costPerUnit = Number(costPerUnit);
     }

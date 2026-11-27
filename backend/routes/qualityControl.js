@@ -28,33 +28,53 @@ router.post('/', protect, admin, async (req, res) => {
       rejectionReason
     } = req.body;
 
-    const plan = await ProductionPlan.findById(productionPlanId).session(session);
-    if (!plan) throw new Error('Production plan not found');
+    let plan = null;
+    if (productionPlanId && mongoose.Types.ObjectId.isValid(productionPlanId)) {
+      plan = await ProductionPlan.findById(productionPlanId).session(session);
+    }
 
     // Resilient ManufacturingBatch lookup
     let batch = null;
-    if (manufacturingBatchId && mongoose.Types.ObjectId.isValid(manufacturingBatchId)) {
-      batch = await ManufacturingBatch.findById(manufacturingBatchId).session(session);
+    if (manufacturingBatchId) {
+      if (mongoose.Types.ObjectId.isValid(manufacturingBatchId)) {
+        batch = await ManufacturingBatch.findById(manufacturingBatchId).session(session);
+      }
+      if (!batch) {
+        batch = await ManufacturingBatch.findOne({
+          $or: [
+            { _id: manufacturingBatchId },
+            { id: manufacturingBatchId },
+            { batchNumber: manufacturingBatchId }
+          ]
+        }).session(session);
+      }
     }
-    if (!batch && plan._id) {
+    if (!batch && plan && plan._id) {
       batch = await ManufacturingBatch.findOne({ productionPlanId: plan._id }).session(session);
     }
-    if (!batch && plan.manufacturingBatchId) {
+    if (!batch && plan && plan.manufacturingBatchId) {
       batch = await ManufacturingBatch.findById(plan.manufacturingBatchId).session(session);
     }
-    if (!batch && plan.masterProductId) {
+    if (!batch && plan && plan.masterProductId) {
       batch = await ManufacturingBatch.findOne({ targetProductId: plan.masterProductId }).sort({ createdAt: -1 }).session(session);
     }
 
     if (!batch) {
-      throw new Error('Manufacturing batch associated with this plan was not found. Please complete the manufacturing process step first.');
+      throw new Error('Manufacturing batch was not found. Please ensure the manufacturing batch exists before QC approval.');
+    }
+
+    const masterProductId = batch.targetProductId || (plan ? plan.masterProductId : null);
+    const masterProductName = batch.targetProductName || (plan ? plan.masterProductName : 'Product');
+
+    if (!masterProductId) {
+      throw new Error('Target product information is missing for this batch.');
     }
 
     // Determine actual output weight
     const parsedBatchWeight = Number(batchWeight);
     const finalYield = (parsedBatchWeight && parsedBatchWeight > 0)
       ? parsedBatchWeight
-      : (batch.finalOutputWeight && batch.finalOutputWeight > 0 ? batch.finalOutputWeight : (plan.plannedBatchSize || 0));
+      : (batch.finalOutputWeight && batch.finalOutputWeight > 0 ? batch.finalOutputWeight : ((plan && plan.plannedBatchSize) || 0));
 
     if (finalYield <= 0) {
       throw new Error('Final batch weight must be greater than 0 kg');
@@ -85,10 +105,10 @@ router.post('/', protect, admin, async (req, res) => {
 
     const qc = new QualityControl({
       qcNumber,
-      productionPlanId: plan._id,
+      productionPlanId: plan ? plan._id : null,
       manufacturingBatchId: batch._id,
-      masterProductId: plan.masterProductId,
-      masterProductName: plan.masterProductName,
+      masterProductId: masterProductId,
+      masterProductName: masterProductName,
       parameters: parameters || [],
       overallResult: overallResult || 'PENDING',
       batchWeight: finalYield,
@@ -105,7 +125,7 @@ router.post('/', protect, admin, async (req, res) => {
     // Update Plan and Batch Status
     if (overallResult === 'PASSED' || overallResult === 'CONDITIONAL_PASS') {
       // 1. Auto-create Finished Goods Batch
-      const masterProduct = await MasterProduct.findById(plan.masterProductId).session(session);
+      const masterProduct = await MasterProduct.findById(masterProductId).session(session);
       if (!masterProduct) throw new Error('Master product not found');
 
       const fgPrefix = `FG-CM-${year}-`;
@@ -126,9 +146,9 @@ router.post('/', protect, admin, async (req, res) => {
 
       const fgBatch = new FinishedGoodsBatch({
         batchNumber: fgBatchNumber,
-        masterProductId: plan.masterProductId,
-        masterProductName: plan.masterProductName,
-        productionPlanId: plan._id,
+        masterProductId: masterProductId,
+        masterProductName: masterProductName,
+        productionPlanId: plan ? plan._id : null,
         manufacturingBatchId: batch._id,
         qcId: qc._id,
         initialQuantity: finalYield,
@@ -154,18 +174,24 @@ router.post('/', protect, admin, async (req, res) => {
       await log.save({ session });
 
       // 4. Update statuses
-      plan.status = 'COMPLETED';
+      if (plan) {
+        plan.status = 'COMPLETED';
+      }
       batch.status = 'QC_PASSED';
       batch.qcStatus = 'PASSED';
     } else if (overallResult === 'FAILED') {
-      plan.status = 'QC_FAILED';
+      if (plan) {
+        plan.status = 'QC_FAILED';
+      }
       batch.status = 'QC_FAILED';
       batch.qcStatus = 'FAILED';
     }
     
-    plan.qualityControlId = qc._id;
-    plan.manufacturingBatchId = batch._id;
-    await plan.save({ session });
+    if (plan) {
+      plan.qualityControlId = qc._id;
+      plan.manufacturingBatchId = batch._id;
+      await plan.save({ session });
+    }
     await batch.save({ session });
 
     await session.commitTransaction();

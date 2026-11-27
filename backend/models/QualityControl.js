@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const QualityControlSchema = new mongoose.Schema({
   qcNumber: { type: String, required: true, unique: true },      // Auto: "QC-2026-001"
-  productionPlanId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductionPlan', required: true },
+  productionPlanId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductionPlan', required: false },
   manufacturingBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'ManufacturingBatch', required: true },
 
   // Product info

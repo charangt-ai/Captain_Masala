@@ -31,7 +31,7 @@ const RawMaterialSchema = new mongoose.Schema({
   },
   category: {
     type: String,
-    enum: ['CORE_SPICE', 'COMMON_INGREDIENT', 'OIL_FAT', 'ADDITIVE', 'OTHER'],
+    enum: ['CORE_SPICE', 'COMMON_INGREDIENT', 'OIL_FAT', 'ADDITIVE', 'OTHER', 'PURE_SPICE', 'RAW_MASALA'],
     default: 'CORE_SPICE'
   },
   minimumStockLevel: {

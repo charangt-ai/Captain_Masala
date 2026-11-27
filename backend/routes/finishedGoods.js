@@ -18,11 +18,27 @@ router.post('/', protect, superAdmin, async (req, res) => {
   try {
     const { productionPlanId, qcId, manufacturingBatchId, initialQuantity, manufacturingDate, expiryDate } = req.body;
 
-    const plan = await ProductionPlan.findById(productionPlanId).session(session);
-    if (!plan) throw new Error('Production plan not found');
-    if (plan.status !== 'QC_PASSED') throw new Error('Cannot add to finished goods. QC is not passed.');
+    let plan = null;
+    if (productionPlanId && mongoose.Types.ObjectId.isValid(productionPlanId)) {
+      plan = await ProductionPlan.findById(productionPlanId).session(session);
+    }
 
-    const masterProduct = await MasterProduct.findById(plan.masterProductId).session(session);
+    let batch = null;
+    if (manufacturingBatchId && mongoose.Types.ObjectId.isValid(manufacturingBatchId)) {
+      batch = await ManufacturingBatch.findById(manufacturingBatchId).session(session);
+    }
+    if (!batch && plan && plan._id) {
+      batch = await ManufacturingBatch.findOne({ productionPlanId: plan._id }).session(session);
+    }
+
+    const masterProductId = batch ? batch.targetProductId : (plan ? plan.masterProductId : null);
+    const masterProductName = batch ? batch.targetProductName : (plan ? plan.masterProductName : 'Product');
+
+    if (!masterProductId) {
+      throw new Error('Target master product not found for this batch.');
+    }
+
+    const masterProduct = await MasterProduct.findById(masterProductId).session(session);
     if (!masterProduct) throw new Error('Master product not found');
 
     const year = new Date().getFullYear();
@@ -44,10 +60,10 @@ router.post('/', protect, superAdmin, async (req, res) => {
 
     const fgBatch = new FinishedGoodsBatch({
       batchNumber,
-      masterProductId: plan.masterProductId,
-      masterProductName: plan.masterProductName,
-      productionPlanId,
-      manufacturingBatchId,
+      masterProductId: masterProductId,
+      masterProductName: masterProductName,
+      productionPlanId: plan ? plan._id : null,
+      manufacturingBatchId: batch ? batch._id : manufacturingBatchId,
       qcId,
       initialQuantity,
       currentQuantity: initialQuantity,

@@ -99,10 +99,37 @@ router.post('/batch', protect, async (req, res) => {
   session.startTransaction();
 
   try {
-    const batch = new ManufacturingBatch(req.body);
+    const batchData = { ...req.body };
+
+    // Auto-generate batch number if none provided
+    if (!batchData.batchNumber) {
+      const year = new Date().getFullYear();
+      const prefix = `MFG-${year}-`;
+      const lastBatch = await ManufacturingBatch.findOne({ batchNumber: new RegExp(`^${prefix}`) })
+        .sort({ batchNumber: -1 })
+        .session(session);
+      
+      let nextSeq = 1;
+      if (lastBatch && lastBatch.batchNumber) {
+        const parts = lastBatch.batchNumber.split('-');
+        const parsed = parseInt(parts[parts.length - 1], 10);
+        if (!isNaN(parsed)) nextSeq = parsed + 1;
+      }
+      batchData.batchNumber = `${prefix}${nextSeq.toString().padStart(4, '0')}`;
+    }
+
+    // Default status to QC_PENDING so it seamlessly appears in Quality Control
+    if (!batchData.status || batchData.status === 'PENDING APPROVAL') {
+      batchData.status = 'QC_PENDING';
+      batchData.qcStatus = 'PENDING';
+    }
+
+    const batch = new ManufacturingBatch(batchData);
 
     if (batch.rawMaterials && batch.rawMaterials.length > 0) {
       for (const item of batch.rawMaterials) {
+        if (!item.name || !item.quantity || item.quantity <= 0) continue;
+        
         const rawMat = await RawMaterial.findOne({ name: item.name }).session(session);
         
         if (!rawMat) {
@@ -121,7 +148,7 @@ router.post('/batch', protect, async (req, res) => {
           productName: rawMat.name,
           changeQuantity: -item.quantity,
           type: 'Consumption',
-          notes: `Consumed in Manufacturing Batch for Target Product: ${batch.targetProductName}`,
+          notes: `Consumed in Manufacturing Batch (${batch.batchNumber}) for: ${batch.targetProductName}`,
           dateTime: new Date(),
         });
         await logEntry.save({ session });
@@ -135,7 +162,7 @@ router.post('/batch', protect, async (req, res) => {
       const plan = await ProductionPlan.findById(batch.productionPlanId).session(session);
       if (plan) {
         plan.manufacturingBatchId = batch._id;
-        plan.status = 'IN_PRODUCTION';
+        plan.status = 'QC_PENDING';
         await plan.save({ session });
       }
     }
