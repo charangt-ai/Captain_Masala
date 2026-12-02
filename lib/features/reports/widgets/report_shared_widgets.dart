@@ -326,6 +326,189 @@ class ReportBadge extends StatelessWidget {
   }
 }
 
+class ReportRankBadge extends StatelessWidget {
+  final int rank;
+
+  const ReportRankBadge({super.key, required this.rank});
+
+  @override
+  Widget build(BuildContext context) {
+    if (rank <= 3) {
+      final Color bg = rank == 1
+          ? const Color(0xFFFFB300)
+          : (rank == 2 ? const Color(0xFF90A4AE) : const Color(0xFFCD7F32));
+      return Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: bg.withValues(alpha: 0.18),
+          shape: BoxShape.circle,
+          border: Border.all(color: bg, width: 1.5),
+        ),
+        child: Icon(Icons.emoji_events, size: 18, color: bg),
+      );
+    }
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        '$rank',
+        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.grey.shade800),
+      ),
+    );
+  }
+}
+
+class ReportHeroSummaryCard extends StatelessWidget {
+  final String title;
+  final String primaryValue;
+  final String? subtitle;
+  final List<MapEntry<String, String>> metrics;
+  final List<Color>? gradientColors;
+
+  const ReportHeroSummaryCard({
+    super.key,
+    required this.title,
+    required this.primaryValue,
+    this.subtitle,
+    this.metrics = const [],
+    this.gradientColors,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = gradientColors ?? [const Color(0xFF1C2434), const Color(0xFF2B364B)];
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: colors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: colors.first.withValues(alpha: 0.28),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title.toUpperCase(),
+                style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.8),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            primaryValue,
+            style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+          ),
+          if (metrics.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: metrics.map((m) {
+                  return Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          m.key,
+                          style: const TextStyle(color: Colors.white70, fontSize: 10),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          m.value,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class ReportGrandTotalBar extends StatelessWidget {
+  final String label;
+  final String rightLabel;
+  final String? subtext;
+  final Color accentColor;
+
+  const ReportGrandTotalBar({
+    super.key,
+    required this.label,
+    required this.rightLabel,
+    this.subtext,
+    this.accentColor = AppColors.primaryRed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 6, bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accentColor.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: accentColor)),
+                if (subtext != null)
+                  Text(subtext!, style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+              ],
+            ),
+          ),
+          Text(
+            rightLabel,
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: accentColor),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class ReportExportHelper {
   static String _escapeCsv(dynamic val) {
     final s = (val ?? '').toString().replaceAll('"', '""');

@@ -125,6 +125,8 @@ router.get('/day-end', async (req, res) => {
     let netSales = 0;
     let collectedAmount = 0;
     let pendingAmount = 0;
+    let cashTotal = 0;
+    let digitalTotal = 0;
     let totalPackets = 0;
 
     const paymentMap = new Map();
@@ -144,6 +146,13 @@ router.get('/day-end', async (req, res) => {
       netSales += net;
       collectedAmount += collected;
       pendingAmount += pending;
+
+      const pmLower = String(s.paymentMethod || 'Cash').toLowerCase();
+      if (pmLower.includes('upi') || pmLower.includes('gpay') || pmLower.includes('bank') || pmLower.includes('digital')) {
+        digitalTotal += collected;
+      } else {
+        cashTotal += collected;
+      }
 
       // Payment breakdown (by method when collected, else Credit/Pending)
       const methodKey = s.paymentStatus === 'Paid'
@@ -211,6 +220,8 @@ router.get('/day-end', async (req, res) => {
         totalDiscount: round2(totalDiscount),
         netSales: round2(netSales),
         collectedAmount: round2(collectedAmount),
+        cashTotal: round2(cashTotal),
+        digitalTotal: round2(digitalTotal),
         pendingAmount: round2(pendingAmount),
         totalPackets,
         collectionRate: netSales > 0 ? round2((collectedAmount / netSales) * 100) : 0,
@@ -220,10 +231,11 @@ router.get('/day-end', async (req, res) => {
         deliveryBreakdown: Array.from(deliveryMap.values()),
         topProducts: Array.from(topProductMap.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5),
         topEmployees: Array.from(topEmployeeMap.values()).sort((a, b) => b.revenue - a.revenue),
-        recentBills: sales.slice(0, 20).map(s => ({
+        recentBills: sales.slice(0, 100).map(s => ({
           id: s._id,
           invoiceNumber: s.invoiceNumber,
           shopName: s.shopName || s.customerName,
+          phone: s.phone || lookups.customerMap.get(String(s.customerId || ''))?.mobileNumber || '',
           sellerName: s.sellerName,
           finalAmount: round2(s.finalAmount),
           paymentStatus: s.paymentStatus,
@@ -328,7 +340,11 @@ router.get('/bill-wise', async (req, res) => {
   try {
     const { filter } = buildSaleQuery(req.query);
     const search = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
-    let sales = await Sale.find(filter).sort({ dateTime: -1 }).lean();
+    const [rawSales, lookups] = await Promise.all([
+      Sale.find(filter).sort({ dateTime: -1 }).lean(),
+      fetchLookupMaps(),
+    ]);
+    let sales = rawSales;
 
     if (search) {
       sales = sales.filter(s =>
@@ -357,6 +373,7 @@ router.get('/bill-wise', async (req, res) => {
       customerId: s.customerId,
       customerName: s.customerName,
       shopName: s.shopName,
+      phone: s.phone || lookups.customerMap.get(String(s.customerId || ''))?.mobileNumber || '',
       sellerId: s.sellerId,
       sellerName: s.sellerName,
       sellerRole: s.sellerRole,
@@ -513,6 +530,8 @@ router.get('/product-wise', async (req, res) => {
     const rows = Array.from(prodAgg.values())
       .map(r => ({
         ...r,
+        productCode: r.productId.length > 6 ? r.productId.slice(-6).toUpperCase() : r.productId.toUpperCase(),
+        billCount: r.orderCount,
         avgRate: r.packetsSold > 0 ? round2(r.grossRevenue / r.packetsSold) : 0,
         sharePercent: totalRevenue > 0 ? round2((r.netRevenue / totalRevenue) * 100) : 0,
       }))
@@ -570,6 +589,7 @@ router.get('/category-wise', async (req, res) => {
             categoryId: catId,
             categoryName: catName,
             skuSet: new Set(),
+            billSet: new Set(),
             packetsSold: 0,
             weightKg: 0,
             grossRevenue: 0,
@@ -578,6 +598,7 @@ router.get('/category-wise', async (req, res) => {
         }
         const row = catAgg.get(catId);
         row.skuSet.add(pid || item.productName);
+        row.billSet.add(String(s._id));
         row.packetsSold += qty;
         row.weightKg = Number((row.weightKg + weightKg).toFixed(3));
         row.grossRevenue = round2(row.grossRevenue + itemTotal);
@@ -594,6 +615,7 @@ router.get('/category-wise', async (req, res) => {
         categoryId: r.categoryId,
         categoryName: r.categoryName,
         skuCount: r.skuSet.size,
+        billCount: r.billSet.size,
         packetsSold: r.packetsSold,
         weightKg: round2(r.weightKg),
         grossRevenue: r.grossRevenue,
@@ -634,9 +656,12 @@ router.get('/employee-wise', async (req, res) => {
       if (!empMap.has(empId)) {
         empMap.set(empId, {
           sellerId: empId,
+          employeeCode: empId.length > 6 ? empId.slice(-6).toUpperCase() : empId.toUpperCase(),
           sellerName: s.sellerName || userDoc?.name || 'Unknown Seller',
+          phoneNumber: userDoc?.phoneNumber || '',
           sellerRole: s.sellerRole || userDoc?.role || 'seller',
           billCount: 0,
+          packetsSold: 0,
           cancelledCount: 0,
           shopsSet: new Set(),
           grossSales: 0,
@@ -653,6 +678,7 @@ router.get('/employee-wise', async (req, res) => {
         continue;
       }
       row.billCount += 1;
+      row.packetsSold += (s.items || []).reduce((a, i) => a + (Number(i.quantity) || 0), 0);
       if (s.customerId || s.shopName) row.shopsSet.add(String(s.customerId || s.shopName));
       row.grossSales = round2(row.grossSales + (Number(s.totalAmount) || 0));
       row.discountGiven = round2(row.discountGiven + (Number(s.discount) || 0));
@@ -667,9 +693,12 @@ router.get('/employee-wise', async (req, res) => {
     const rows = Array.from(empMap.values())
       .map(r => ({
         sellerId: r.sellerId,
+        employeeCode: r.employeeCode,
         sellerName: r.sellerName,
+        phoneNumber: r.phoneNumber,
         sellerRole: r.sellerRole,
         billCount: r.billCount,
+        packetsSold: r.packetsSold,
         cancelledCount: r.cancelledCount,
         shopsCovered: r.shopsSet.size,
         grossSales: r.grossSales,
@@ -704,32 +733,76 @@ router.get('/employee-wise', async (req, res) => {
   }
 });
 
-// 8. SALES ORDER REPORT (Fulfillment & Delivery Pipeline)
+// 8. SALES ORDER REPORT (Fulfillment & Delivery Pipeline + Employee Summary)
 router.get('/sales-orders', async (req, res) => {
   try {
     const { filter } = buildSaleQuery(req.query);
-    const sales = await Sale.find(filter).sort({ dateTime: -1 }).lean();
+    const [sales, lookups] = await Promise.all([
+      Sale.find(filter).sort({ dateTime: -1 }).lean(),
+      fetchLookupMaps(),
+    ]);
 
     let deliveredCount = 0;
     let pendingDeliveryCount = 0;
     let outForDeliveryCount = 0;
     let cancelledCount = 0;
     let pendingDeliveryValue = 0;
+    let totalOrderAmount = 0;
     const now = Date.now();
+    const empSummaryMap = new Map();
 
     const orders = sales.map(s => {
       const isCancelled = s.status === 'Cancelled';
       const deliv = s.deliveryStatus || 'Delivered';
+      const finalAmt = Number(s.finalAmount) || 0;
+      const empId = String(s.sellerId || s.sellerName || 'unassigned');
+      const empName = s.sellerName || lookups.userMap.get(empId)?.name || 'Unknown';
+
+      if (!empSummaryMap.has(empId)) {
+        empSummaryMap.set(empId, {
+          sellerId: empId,
+          sellerName: empName,
+          totalOrders: 0,
+          deliveredCount: 0,
+          pendingCount: 0,
+          outForDeliveryCount: 0,
+          cancelledCount: 0,
+          totalAmount: 0,
+          gstAmount: 0,
+        });
+      }
+      const es = empSummaryMap.get(empId);
+      es.totalOrders += 1;
+
       if (isCancelled) {
         cancelledCount += 1;
-      } else if (deliv === 'Delivered') {
-        deliveredCount += 1;
-      } else if (deliv === 'Out for Delivery') {
-        outForDeliveryCount += 1;
-        pendingDeliveryValue += Number(s.finalAmount) || 0;
+        es.cancelledCount += 1;
       } else {
-        pendingDeliveryCount += 1;
-        pendingDeliveryValue += Number(s.finalAmount) || 0;
+        totalOrderAmount += finalAmt;
+        es.totalAmount = round2(es.totalAmount + finalAmt);
+        // Inclusive 5% GST estimate unless product gstRate differs
+        let orderGst = 0;
+        for (const item of (s.items || [])) {
+          const pDoc = lookups.productMap.get(String(item.productId || ''));
+          const gstRate = pDoc && pDoc.gstRate != null ? Number(pDoc.gstRate) : 5.0;
+          const itemAmt = Number(item.totalAmount) || 0;
+          const taxable = gstRate > 0 ? itemAmt / (1 + gstRate / 100.0) : itemAmt;
+          orderGst += (itemAmt - taxable);
+        }
+        es.gstAmount = round2(es.gstAmount + orderGst);
+
+        if (deliv === 'Delivered') {
+          deliveredCount += 1;
+          es.deliveredCount += 1;
+        } else if (deliv === 'Out for Delivery') {
+          outForDeliveryCount += 1;
+          es.outForDeliveryCount += 1;
+          pendingDeliveryValue += finalAmt;
+        } else {
+          pendingDeliveryCount += 1;
+          es.pendingCount += 1;
+          pendingDeliveryValue += finalAmt;
+        }
       }
 
       const ageDays = Math.max(0, Math.floor((now - new Date(s.dateTime).getTime()) / (24 * 60 * 60 * 1000)));
@@ -738,11 +811,11 @@ router.get('/sales-orders', async (req, res) => {
         invoiceNumber: s.invoiceNumber,
         shopName: s.shopName || s.customerName,
         customerName: s.customerName,
-        phone: s.phone || '',
-        sellerName: s.sellerName,
+        phone: s.phone || lookups.customerMap.get(String(s.customerId || ''))?.mobileNumber || '',
+        sellerName: empName,
         itemCount: (s.items || []).length,
         packetCount: (s.items || []).reduce((a, i) => a + (Number(i.quantity) || 0), 0),
-        finalAmount: round2(s.finalAmount),
+        finalAmount: round2(finalAmt),
         paymentStatus: s.paymentStatus,
         deliveryStatus: deliv,
         status: s.status || 'Active',
@@ -752,16 +825,29 @@ router.get('/sales-orders', async (req, res) => {
       };
     });
 
+    const employeeSummary = Array.from(empSummaryMap.values())
+      .map(e => {
+        const activeOrders = e.totalOrders - e.cancelledCount;
+        return {
+          ...e,
+          avgOrderValue: activeOrders > 0 ? round2(e.totalAmount / activeOrders) : 0,
+        };
+      })
+      .sort((a, b) => b.totalAmount - a.totalAmount);
+
     res.json({
       success: true,
       summary: {
+        employeeCount: employeeSummary.length,
         totalOrders: orders.length,
         deliveredCount,
         pendingDeliveryCount,
         outForDeliveryCount,
         cancelledCount,
+        totalOrderAmount: round2(totalOrderAmount),
         pendingDeliveryValue: round2(pendingDeliveryValue),
       },
+      employeeSummary,
       data: orders,
     });
   } catch (error) {

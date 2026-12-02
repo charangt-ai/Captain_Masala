@@ -2,7 +2,6 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/services/database_service.dart';
-import '../../core/theme.dart';
 import 'reports_part1_screens.dart';
 import 'widgets/report_shared_widgets.dart';
 
@@ -59,7 +58,7 @@ class _CategoryWiseSalesReportScreenState extends State<CategoryWiseSalesReportS
   }
 
   void _export(bool isPdf) {
-    final headers = const ['Category', 'SKUs', 'Packets', 'Weight (kg)', 'Revenue', 'Share %'];
+    final headers = const ['Category', 'SKUs', 'Bills', 'Packets', 'Weight (kg)', 'Revenue', 'Share %'];
     if (isPdf) {
       ReportExportHelper.exportPdf(
         context,
@@ -75,6 +74,7 @@ class _CategoryWiseSalesReportScreenState extends State<CategoryWiseSalesReportS
             .map((r) => [
                   r['categoryName']?.toString() ?? '-',
                   '${r['skuCount'] ?? 0}',
+                  '${r['billCount'] ?? 0}',
                   '${r['packetsSold'] ?? 0}',
                   ReportFormatters.asDouble(r['weightKg']).toStringAsFixed(1),
                   ReportFormatters.asDouble(r['netRevenue']).toStringAsFixed(0),
@@ -90,7 +90,7 @@ class _CategoryWiseSalesReportScreenState extends State<CategoryWiseSalesReportS
         subject: 'Categorywise Sales Report',
         headers: headers,
         rows: _rows
-            .map((r) => [r['categoryName'], r['skuCount'], r['packetsSold'], r['weightKg'], r['netRevenue'], r['sharePercent']])
+            .map((r) => [r['categoryName'], r['skuCount'], r['billCount'] ?? 0, r['packetsSold'], r['weightKg'], r['netRevenue'], r['sharePercent']])
             .toList(),
       );
     }
@@ -132,27 +132,15 @@ class _CategoryWiseSalesReportScreenState extends State<CategoryWiseSalesReportS
                 child: ListView(
                   padding: const EdgeInsets.all(14),
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ReportKpiCard(
-                            label: 'Categories',
-                            value: '${_summary['categoryCount'] ?? 0}',
-                            subtext: '${_summary['totalPackets'] ?? 0} pkts (${ReportFormatters.asDouble(_summary['totalWeightKg']).toStringAsFixed(1)} kg)',
-                            icon: Icons.category_outlined,
-                            color: Colors.orange.shade800,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ReportKpiCard(
-                            label: 'Category Revenue',
-                            value: ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['totalRevenue'])),
-                            subtext: currentDateRangeLabel,
-                            icon: Icons.pie_chart_outline,
-                            color: Colors.green.shade700,
-                          ),
-                        ),
+                    ReportHeroSummaryCard(
+                      title: 'Total Category Sales',
+                      primaryValue: ReportFormatters.inrPrecise.format(ReportFormatters.asDouble(_summary['totalRevenue'])),
+                      subtitle: '${_summary['categoryCount'] ?? 0} categories',
+                      gradientColors: [Colors.deepOrange.shade800, Colors.orange.shade700],
+                      metrics: [
+                        MapEntry('Packets', '${_summary['totalPackets'] ?? 0}'),
+                        MapEntry('Weight', '${ReportFormatters.asDouble(_summary['totalWeightKg']).toStringAsFixed(1)} kg'),
+                        MapEntry('Period', selectedPreset),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -197,7 +185,14 @@ class _CategoryWiseSalesReportScreenState extends State<CategoryWiseSalesReportS
                         child: ListTile(
                           leading: CircleAvatar(backgroundColor: color.withValues(alpha: 0.15), child: Icon(Icons.label, color: color, size: 18)),
                           title: Text(r['categoryName']?.toString() ?? '-', style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('${r['skuCount']} SKUs • ${r['packetsSold']} pkts • ${ReportFormatters.asDouble(r['weightKg']).toStringAsFixed(1)} kg'),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 2),
+                              Text('${r['skuCount']} SKUs • ${r['billCount'] ?? 0} bills • ${r['packetsSold']} pkts (${ReportFormatters.asDouble(r['weightKg']).toStringAsFixed(1)} kg)',
+                                  style: const TextStyle(fontSize: 12)),
+                            ],
+                          ),
                           trailing: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -211,6 +206,12 @@ class _CategoryWiseSalesReportScreenState extends State<CategoryWiseSalesReportS
                         ),
                       );
                     }),
+                    ReportGrandTotalBar(
+                      label: 'Total Across ${_summary['categoryCount'] ?? 0} Categories',
+                      subtext: '${_summary['totalPackets'] ?? 0} packets • ${ReportFormatters.asDouble(_summary['totalWeightKg']).toStringAsFixed(1)} kg',
+                      rightLabel: ReportFormatters.inrPrecise.format(ReportFormatters.asDouble(_summary['totalRevenue'])),
+                      accentColor: Colors.orange.shade900,
+                    ),
                   ],
                 ),
               ),
@@ -266,7 +267,7 @@ class _EmployeeWiseSalesReportScreenState extends State<EmployeeWiseSalesReportS
   }
 
   void _export(bool isPdf) {
-    final headers = const ['Employee', 'Role', 'Bills', 'Shops', 'Revenue', 'Collected', 'Coll %', 'Discount'];
+    final headers = const ['Code', 'Employee', 'Mobile', 'Bills', 'Qty', 'Shops', 'Revenue', 'Collected', 'Coll %'];
     if (isPdf) {
       ReportExportHelper.exportPdf(
         context,
@@ -281,14 +282,15 @@ class _EmployeeWiseSalesReportScreenState extends State<EmployeeWiseSalesReportS
         headers: headers,
         rows: _rows
             .map((r) => [
+                  r['employeeCode']?.toString() ?? '-',
                   r['sellerName']?.toString() ?? '-',
-                  r['sellerRole']?.toString() ?? '-',
+                  r['phoneNumber']?.toString() ?? '-',
                   '${r['billCount'] ?? 0}',
+                  '${r['packetsSold'] ?? 0}',
                   '${r['shopsCovered'] ?? 0}',
                   ReportFormatters.asDouble(r['netRevenue']).toStringAsFixed(0),
                   ReportFormatters.asDouble(r['collected']).toStringAsFixed(0),
                   '${ReportFormatters.asDouble(r['collectionRate']).toStringAsFixed(1)}%',
-                  ReportFormatters.asDouble(r['discountGiven']).toStringAsFixed(0),
                 ])
             .toList(),
         filename: 'employeewise_sales.pdf',
@@ -300,7 +302,17 @@ class _EmployeeWiseSalesReportScreenState extends State<EmployeeWiseSalesReportS
         subject: 'Employeewise Sales Report',
         headers: headers,
         rows: _rows
-            .map((r) => [r['sellerName'], r['sellerRole'], r['billCount'], r['shopsCovered'], r['netRevenue'], r['collected'], r['collectionRate'], r['discountGiven']])
+            .map((r) => [
+                  r['employeeCode'],
+                  r['sellerName'],
+                  r['phoneNumber'],
+                  r['billCount'],
+                  r['packetsSold'],
+                  r['shopsCovered'],
+                  r['netRevenue'],
+                  r['collected'],
+                  r['collectionRate'],
+                ])
             .toList(),
       );
     }
@@ -342,32 +354,23 @@ class _EmployeeWiseSalesReportScreenState extends State<EmployeeWiseSalesReportS
                 child: ListView(
                   padding: const EdgeInsets.all(14),
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ReportKpiCard(
-                            label: 'Team Revenue',
-                            value: ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['totalRevenue'])),
-                            subtext: '${_summary['employeeCount'] ?? 0} reps • ${_summary['totalBills'] ?? 0} bills',
-                            icon: Icons.badge_outlined,
-                            color: Colors.blue.shade800,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ReportKpiCard(
-                            label: 'Collection Efficiency',
-                            value: '${ReportFormatters.asDouble(_summary['overallCollectionRate']).toStringAsFixed(1)}%',
-                            subtext: 'Collected: ${ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['totalCollected']))}',
-                            icon: Icons.verified_user_outlined,
-                            color: Colors.green.shade700,
-                          ),
-                        ),
+                    ReportHeroSummaryCard(
+                      title: 'Team Sales Revenue',
+                      primaryValue: ReportFormatters.inrPrecise.format(ReportFormatters.asDouble(_summary['totalRevenue'])),
+                      subtitle: '${_summary['employeeCount'] ?? 0} reps',
+                      gradientColors: [Colors.blue.shade900, Colors.blue.shade700],
+                      metrics: [
+                        MapEntry('Total Bills', '${_summary['totalBills'] ?? 0}'),
+                        MapEntry('Collected', ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['totalCollected']))),
+                        MapEntry('Coll. Rate', '${ReportFormatters.asDouble(_summary['overallCollectionRate']).toStringAsFixed(1)}%'),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    ..._rows.map((r) {
+                    ...List.generate(_rows.length, (i) {
+                      final r = _rows[i];
                       final collRate = ReportFormatters.asDouble(r['collectionRate']);
+                      final phone = (r['phoneNumber'] ?? '').toString();
+                      final code = (r['employeeCode'] ?? '').toString();
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
@@ -385,22 +388,20 @@ class _EmployeeWiseSalesReportScreenState extends State<EmployeeWiseSalesReportS
                               ),
                             );
                           },
-                          leading: CircleAvatar(
-                            backgroundColor: Colors.blue.shade50,
-                            child: Text(
-                              (r['sellerName']?.toString().isNotEmpty == true ? r['sellerName'].toString()[0].toUpperCase() : '?'),
-                              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue.shade800),
-                            ),
-                          ),
+                          leading: ReportRankBadge(rank: i + 1),
                           title: Row(
                             children: [
                               Expanded(child: Text(r['sellerName']?.toString() ?? '-', style: const TextStyle(fontWeight: FontWeight.bold))),
+                              if (code.isNotEmpty) ...[
+                                ReportBadge(text: code, color: Colors.blueGrey.shade700),
+                                const SizedBox(width: 4),
+                              ],
                               ReportBadge(text: (r['sellerRole'] ?? 'seller').toString().toUpperCase(), color: Colors.blue.shade700),
                             ],
                           ),
                           subtitle: Text(
-                            '${r['billCount']} bills • ${r['shopsCovered']} shops • Coll: ${collRate.toStringAsFixed(0)}% • Disc: ${ReportFormatters.inr.format(ReportFormatters.asDouble(r['discountGiven']))}',
-                            style: const TextStyle(fontSize: 12),
+                            '${phone.isNotEmpty ? '$phone • ' : ''}${r['billCount']} bills • ${r['packetsSold'] ?? 0} pkts • ${r['shopsCovered']} shops\nColl: ${collRate.toStringAsFixed(0)}% • Disc: ${ReportFormatters.inr.format(ReportFormatters.asDouble(r['discountGiven']))}',
+                            style: const TextStyle(fontSize: 11.5),
                           ),
                           trailing: Text(
                             ReportFormatters.inr.format(ReportFormatters.asDouble(r['netRevenue'])),
@@ -421,7 +422,7 @@ class _EmployeeWiseSalesReportScreenState extends State<EmployeeWiseSalesReportS
 }
 
 // ============================================================================
-// 8. SALES ORDER REPORT (Fulfillment & Delivery Pipeline)
+// 8. SALES ORDER REPORT (Employee Summary Tab + Order Detail Tab)
 // ============================================================================
 class SalesOrderReportScreen extends StatefulWidget {
   const SalesOrderReportScreen({super.key});
@@ -430,18 +431,27 @@ class SalesOrderReportScreen extends StatefulWidget {
   State<SalesOrderReportScreen> createState() => _SalesOrderReportScreenState();
 }
 
-class _SalesOrderReportScreenState extends State<SalesOrderReportScreen> with ReportDateMixin {
+class _SalesOrderReportScreenState extends State<SalesOrderReportScreen> with SingleTickerProviderStateMixin, ReportDateMixin {
+  late TabController _tabCtrl;
   bool _isLoading = true;
   String? _error;
   Map<String, dynamic> _summary = {};
+  List<dynamic> _employeeSummary = [];
   List<dynamic> _orders = [];
   String _statusFilter = 'All';
 
   @override
   void initState() {
     super.initState();
+    _tabCtrl = TabController(length: 2, vsync: this);
     initDatePreset('This Month');
     WidgetsBinding.instance.addPostFrameCallback((_) => loadReport());
+  }
+
+  @override
+  void dispose() {
+    _tabCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -457,6 +467,7 @@ class _SalesOrderReportScreenState extends State<SalesOrderReportScreen> with Re
       _isLoading = false;
       if (res['success'] == true) {
         _summary = Map<String, dynamic>.from(res['summary'] ?? {});
+        _employeeSummary = List<dynamic>.from(res['employeeSummary'] ?? []);
         _orders = List<dynamic>.from(res['data'] ?? []);
       } else {
         _error = res['message']?.toString() ?? 'Failed to load Sales Order Report';
@@ -477,23 +488,24 @@ class _SalesOrderReportScreenState extends State<SalesOrderReportScreen> with Re
 
   void _export(bool isPdf) {
     final data = _filteredOrders;
-    final headers = const ['Order #', 'Shop', 'Seller', 'Packets', 'Amount', 'Delivery', 'Status', 'Age (d)'];
+    final headers = const ['Order #', 'Shop', 'Mobile', 'Seller', 'Packets', 'Amount', 'Delivery', 'Status', 'Age (d)'];
     if (isPdf) {
       ReportExportHelper.exportPdf(
         context,
         title: 'Sales Order Fulfillment Report',
         subtitle: currentDateRangeLabel,
         summaryItems: [
+          MapEntry('Employees', '${_summary['employeeCount'] ?? _employeeSummary.length}'),
           MapEntry('Total Orders', '${_summary['totalOrders'] ?? 0}'),
           MapEntry('Delivered', '${_summary['deliveredCount'] ?? 0}'),
-          MapEntry('Pending Delivery', '${_summary['pendingDeliveryCount'] ?? 0}'),
-          MapEntry('Cancelled', '${_summary['cancelledCount'] ?? 0}'),
+          MapEntry('Pending', '${_summary['pendingDeliveryCount'] ?? 0}'),
         ],
         headers: headers,
         rows: data
             .map((o) => [
                   o['invoiceNumber']?.toString() ?? '-',
                   o['shopName']?.toString() ?? '-',
+                  o['phone']?.toString() ?? '-',
                   o['sellerName']?.toString() ?? '-',
                   '${o['packetCount'] ?? 0}',
                   ReportFormatters.asDouble(o['finalAmount']).toStringAsFixed(0),
@@ -511,15 +523,196 @@ class _SalesOrderReportScreenState extends State<SalesOrderReportScreen> with Re
         subject: 'Sales Order Report',
         headers: headers,
         rows: data
-            .map((o) => [o['invoiceNumber'], o['shopName'], o['sellerName'], o['packetCount'], o['finalAmount'], o['deliveryStatus'], o['status'], o['ageDays']])
+            .map((o) => [o['invoiceNumber'], o['shopName'], o['phone'], o['sellerName'], o['packetCount'], o['finalAmount'], o['deliveryStatus'], o['status'], o['ageDays']])
             .toList(),
       );
     }
   }
 
+  Widget _buildEmployeeSummaryTab() {
+    if (_employeeSummary.isEmpty) {
+      return const Center(child: Text('No sales order summary found.'));
+    }
+    return RefreshIndicator(
+      onRefresh: loadReport,
+      child: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          ReportHeroSummaryCard(
+            title: 'Total Sales Order Value',
+            primaryValue: ReportFormatters.inrPrecise.format(ReportFormatters.asDouble(_summary['totalOrderAmount'])),
+            subtitle: '${_summary['employeeCount'] ?? _employeeSummary.length} Employees',
+            metrics: [
+              MapEntry('Total Orders', '${_summary['totalOrders'] ?? 0}'),
+              MapEntry('Delivered', '${_summary['deliveredCount'] ?? 0}'),
+              MapEntry('Pending', '${(_summary['pendingDeliveryCount'] ?? 0) + (_summary['outForDeliveryCount'] ?? 0)}'),
+              MapEntry('Cancelled', '${_summary['cancelledCount'] ?? 0}'),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ..._employeeSummary.map((emp) {
+            final name = (emp['sellerName'] ?? 'Unknown').toString();
+            final initials = name.trim().isNotEmpty
+                ? name.trim().split(' ').take(2).map((w) => w.isNotEmpty ? w[0].toUpperCase() : '').join()
+                : 'U';
+            return Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: Colors.brown.shade100,
+                          child: Text(initials, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.brown.shade800)),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ReportBadge(text: '${emp['deliveredCount'] ?? 0} Delivered', color: Colors.green.shade700),
+                        ReportBadge(text: '${emp['pendingCount'] ?? 0} Pending', color: Colors.orange.shade800),
+                        if ((emp['outForDeliveryCount'] ?? 0) > 0)
+                          ReportBadge(text: '${emp['outForDeliveryCount']} Out for Delivery', color: Colors.blue.shade700),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text('${emp['totalOrders'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              Text('ORDERS', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text(ReportFormatters.inr.format(ReportFormatters.asDouble(emp['gstAmount'])),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              Text('EST. GST', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text(ReportFormatters.inr.format(ReportFormatters.asDouble(emp['avgOrderValue'])),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              Text('AVG RS.', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade700,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('TOTAL AMOUNT', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold)),
+                          Text(
+                            ReportFormatters.inrPrecise.format(ReportFormatters.asDouble(emp['totalAmount'])),
+                            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOrderDetailTab() {
+    final orders = _filteredOrders;
+    if (orders.isEmpty) {
+      return const Center(child: Text('No sales orders match this status.'));
+    }
+    return RefreshIndicator(
+      onRefresh: loadReport,
+      child: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: ReportKpiCard(
+                  label: 'Delivered Orders',
+                  value: '${_summary['deliveredCount'] ?? 0}',
+                  subtext: 'Out of ${_summary['totalOrders'] ?? 0} total orders',
+                  icon: Icons.local_shipping_outlined,
+                  color: Colors.green.shade700,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ReportKpiCard(
+                  label: 'Pending Delivery',
+                  value: '${(_summary['pendingDeliveryCount'] ?? 0) + (_summary['outForDeliveryCount'] ?? 0)}',
+                  subtext: 'Value: ${ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['pendingDeliveryValue']))}',
+                  icon: Icons.hourglass_top,
+                  color: Colors.orange.shade800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...orders.map((o) {
+            final isCancelled = o['status'] == 'Cancelled';
+            final isDelivered = o['deliveryStatus'] == 'Delivered';
+            final phone = (o['phone'] ?? '').toString();
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                title: Row(
+                  children: [
+                    Expanded(child: Text('${o['invoiceNumber']} • ${o['shopName']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
+                    ReportBadge(
+                      text: isCancelled ? 'CANCELLED' : (o['deliveryStatus']?.toString() ?? '-'),
+                      color: isCancelled ? Colors.red : (isDelivered ? Colors.green.shade700 : Colors.orange.shade800),
+                    ),
+                  ],
+                ),
+                subtitle: Text(
+                  isCancelled
+                      ? 'Reason: ${o['cancelReason'] ?? 'N/A'}'
+                      : '${phone.isNotEmpty ? '$phone • ' : ''}${o['sellerName']} • ${o['packetCount']} pkts • Age: ${o['ageDays']}d',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: Text(ReportFormatters.inr.format(ReportFormatters.asDouble(o['finalAmount'])),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final orders = _filteredOrders;
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
@@ -531,6 +724,16 @@ class _SalesOrderReportScreenState extends State<SalesOrderReportScreen> with Re
           IconButton(icon: const Icon(Icons.table_chart), onPressed: () => _export(false)),
           IconButton(icon: const Icon(Icons.refresh), onPressed: loadReport),
         ],
+        bottom: TabBar(
+          controller: _tabCtrl,
+          indicatorColor: Colors.white,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          tabs: const [
+            Tab(icon: Icon(Icons.people_outline, size: 18), text: 'Employee Summary'),
+            Tab(icon: Icon(Icons.list_alt, size: 18), text: 'Order Detail'),
+          ],
+        ),
       ),
       body: Column(
         children: [
@@ -556,66 +759,15 @@ class _SalesOrderReportScreenState extends State<SalesOrderReportScreen> with Re
             child: ReportStateView(
               isLoading: _isLoading,
               error: _error,
-              isEmpty: orders.isEmpty,
-              emptyMessage: 'No sales orders match this status.',
+              isEmpty: _orders.isEmpty,
+              emptyMessage: 'No sales orders found in this period.',
               onRetry: loadReport,
-              child: RefreshIndicator(
-                onRefresh: loadReport,
-                child: ListView(
-                  padding: const EdgeInsets.all(14),
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ReportKpiCard(
-                            label: 'Delivered Orders',
-                            value: '${_summary['deliveredCount'] ?? 0}',
-                            subtext: 'Out of ${_summary['totalOrders'] ?? 0} total orders',
-                            icon: Icons.local_shipping_outlined,
-                            color: Colors.green.shade700,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ReportKpiCard(
-                            label: 'Pending Delivery',
-                            value: '${(_summary['pendingDeliveryCount'] ?? 0) + (_summary['outForDeliveryCount'] ?? 0)}',
-                            subtext: 'Value: ${ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['pendingDeliveryValue']))}',
-                            icon: Icons.hourglass_top,
-                            color: Colors.orange.shade800,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    ...orders.map((o) {
-                      final isCancelled = o['status'] == 'Cancelled';
-                      final isDelivered = o['deliveryStatus'] == 'Delivered';
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        child: ListTile(
-                          title: Row(
-                            children: [
-                              Expanded(child: Text('${o['invoiceNumber']} • ${o['shopName']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
-                              ReportBadge(
-                                text: isCancelled ? 'CANCELLED' : (o['deliveryStatus']?.toString() ?? '-'),
-                                color: isCancelled ? Colors.red : (isDelivered ? Colors.green.shade700 : Colors.orange.shade800),
-                              ),
-                            ],
-                          ),
-                          subtitle: Text(
-                            isCancelled
-                                ? 'Reason: ${o['cancelReason'] ?? 'N/A'}'
-                                : '${o['sellerName']} • ${o['packetCount']} pkts • Age: ${o['ageDays']}d',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          trailing: Text(ReportFormatters.inr.format(ReportFormatters.asDouble(o['finalAmount'])),
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        ),
-                      );
-                    }),
-                  ],
-                ),
+              child: TabBarView(
+                controller: _tabCtrl,
+                children: [
+                  _buildEmployeeSummaryTab(),
+                  _buildOrderDetailTab(),
+                ],
               ),
             ),
           ),
@@ -800,27 +952,17 @@ class _ProfitReportScreenState extends State<ProfitReportScreen> with SingleTick
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: ReportKpiCard(
-                        label: 'Gross Profit',
-                        value: ReportFormatters.inr.format(grossProfit),
-                        subtext: 'Margin: ${ReportFormatters.asDouble(_summary['marginPercent']).toStringAsFixed(1)}%',
-                        icon: Icons.trending_up,
-                        color: grossProfit >= 0 ? Colors.green.shade800 : Colors.red.shade700,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ReportKpiCard(
-                        label: 'Net Rev vs COGS',
-                        value: ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['netRevenue'])),
-                        subtext: 'COGS: ${ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['totalCogs']))}',
-                        icon: Icons.account_balance_wallet_outlined,
-                        color: Colors.blue.shade800,
-                      ),
-                    ),
+                ReportHeroSummaryCard(
+                  title: 'Gross Sales Profit',
+                  primaryValue: ReportFormatters.inrPrecise.format(grossProfit),
+                  subtitle: '${ReportFormatters.asDouble(_summary['marginPercent']).toStringAsFixed(1)}% Margin',
+                  gradientColors: grossProfit >= 0
+                      ? [Colors.green.shade900, Colors.green.shade700]
+                      : [Colors.red.shade900, Colors.red.shade700],
+                  metrics: [
+                    MapEntry('Net Revenue', ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['netRevenue']))),
+                    MapEntry('COGS', ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['totalCogs']))),
+                    MapEntry('Discounts', ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['totalDiscount']))),
                   ],
                 ),
                 if (ReportFormatters.asInt(_summary['missingCostEntries']) > 0)
@@ -1006,31 +1148,15 @@ class _GstReportScreenState extends State<GstReportScreen> with SingleTickerProv
           Container(
             color: Colors.white,
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: ReportKpiCard(
-                        label: 'Taxable Value',
-                        value: ReportFormatters.inrPrecise.format(ReportFormatters.asDouble(_summary['taxableValue'])),
-                        subtext: '${_summary['invoiceCount'] ?? 0} bills (${_summary['b2bInvoices'] ?? 0} B2B)',
-                        icon: Icons.receipt,
-                        color: Colors.blueGrey.shade800,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ReportKpiCard(
-                        label: 'Total GST Output',
-                        value: ReportFormatters.inrPrecise.format(ReportFormatters.asDouble(_summary['totalGst'])),
-                        subtext: 'CGST: ${ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['cgst']))} • SGST: ${ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['sgst']))}',
-                        icon: Icons.account_balance,
-                        color: AppColors.primaryRed,
-                      ),
-                    ),
-                  ],
-                ),
+            child: ReportHeroSummaryCard(
+              title: 'Total GST Output',
+              primaryValue: ReportFormatters.inrPrecise.format(ReportFormatters.asDouble(_summary['totalGst'])),
+              subtitle: '${_summary['invoiceCount'] ?? 0} bills (${_summary['b2bInvoices'] ?? 0} B2B)',
+              gradientColors: [Colors.blueGrey.shade900, Colors.blueGrey.shade700],
+              metrics: [
+                MapEntry('Taxable', ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['taxableValue']))),
+                MapEntry('CGST', ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['cgst']))),
+                MapEntry('SGST', ReportFormatters.inr.format(ReportFormatters.asDouble(_summary['sgst']))),
               ],
             ),
           ),

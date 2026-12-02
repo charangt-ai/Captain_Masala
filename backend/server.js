@@ -58,7 +58,7 @@ app.use('/api/reports', reportsRoutes);
 setupCronJobs();
 
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', version: '2026.12.02.2', timestamp: new Date().toISOString() });
+  res.status(200).json({ status: 'ok', version: '2026.12.02.3', timestamp: new Date().toISOString() });
 });
 
 app.get('/', (req, res) => {
