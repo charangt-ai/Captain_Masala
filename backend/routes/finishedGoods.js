@@ -1,17 +1,83 @@
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
-const { protect, admin, superAdmin } = require('../middleware/auth');
+const { protect, admin } = require('../middleware/auth');
 const FinishedGoodsBatch = require('../models/FinishedGoodsBatch');
 const MasterProduct = require('../models/MasterProduct');
+const ManufacturingBatch = require('../models/ManufacturingBatch');
+const PackagingAllocation = require('../models/PackagingAllocation');
 const ProductionPlan = require('../models/ProductionPlan');
 const InventoryLog = require('../models/InventoryLog');
 const Product = require('../models/Product');
 
-// @desc    Generate Finished Goods Batch from a passed QC
+function parsePackSizeKg(packSizeStr) {
+  if (!packSizeStr) return 0;
+  const lower = String(packSizeStr).toLowerCase().trim();
+
+  // Compound bags like "50g-1kg" or "50g - 1 kg bag"
+  if (lower.includes('50') && (lower.includes('1kg') || lower.includes('1 kg'))) {
+    return 1.0;
+  }
+
+  const kgMatch = /([0-9.]+)\s*kg/.exec(lower);
+  if (kgMatch) {
+    return parseFloat(kgMatch[1]) || 0;
+  }
+
+  const gMatch = /([0-9.]+)\s*(?:grams|gram|gm|g)/.exec(lower);
+  if (gMatch) {
+    return (parseFloat(gMatch[1]) || 0) / 1000.0;
+  }
+
+  return 0;
+}
+
+function getRequestUserId(req) {
+  return (req.user && (req.user.id || req.user._id || req.user.uid)) || 'admin';
+}
+
+async function generateFgBatchNumber(session) {
+  const year = new Date().getFullYear();
+  const fgPrefix = `FG-CM-${year}-`;
+  const allYearFg = await FinishedGoodsBatch.find(
+    { batchNumber: new RegExp(`^${fgPrefix}`) },
+    { batchNumber: 1 }
+  ).session(session);
+
+  let maxFgSeq = 0;
+  for (const b of allYearFg) {
+    if (b.batchNumber) {
+      const parts = b.batchNumber.split('-');
+      const seq = parseInt(parts[parts.length - 1], 10);
+      if (!isNaN(seq) && seq > maxFgSeq) maxFgSeq = seq;
+    }
+  }
+  return `${fgPrefix}${(maxFgSeq + 1).toString().padStart(4, '0')}`;
+}
+
+async function generateAllocationNumber(session) {
+  const year = new Date().getFullYear();
+  const pkgPrefix = `PKG-${year}-`;
+  const docs = await PackagingAllocation.find(
+    { allocationNumber: new RegExp(`^${pkgPrefix}`) },
+    { allocationNumber: 1 }
+  ).session(session);
+
+  let maxSeq = 0;
+  for (const doc of docs) {
+    if (doc.allocationNumber) {
+      const parts = doc.allocationNumber.split('-');
+      const seq = parseInt(parts[parts.length - 1], 10);
+      if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+    }
+  }
+  return `${pkgPrefix}${(maxSeq + 1).toString().padStart(4, '0')}`;
+}
+
+// @desc    Generate Finished Goods Batch from a passed QC / Manufacturing Batch
 // @route   POST /api/finished-goods
-// @access  Private
-router.post('/', protect, superAdmin, async (req, res) => {
+// @access  Private (Admin)
+router.post('/', protect, admin, async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -31,6 +97,14 @@ router.post('/', protect, superAdmin, async (req, res) => {
       batch = await ManufacturingBatch.findOne({ productionPlanId: plan._id }).session(session);
     }
 
+    if (batch) {
+      const existingFg = await FinishedGoodsBatch.findOne({ manufacturingBatchId: batch._id }).session(session);
+      if (existingFg) {
+        await session.commitTransaction();
+        return res.status(200).json({ success: true, data: existingFg });
+      }
+    }
+
     const masterProductId = batch ? batch.targetProductId : (plan ? plan.masterProductId : null);
     const masterProductName = batch ? batch.targetProductName : (plan ? plan.masterProductName : 'Product');
 
@@ -41,63 +115,129 @@ router.post('/', protect, superAdmin, async (req, res) => {
     const masterProduct = await MasterProduct.findById(masterProductId).session(session);
     if (!masterProduct) throw new Error('Master product not found');
 
-    const year = new Date().getFullYear();
-    const fgPrefix = `FG-CM-${year}-`;
-    const allYearFg = await FinishedGoodsBatch.find(
-      { batchNumber: new RegExp(`^${fgPrefix}`) },
-      { batchNumber: 1 }
-    ).session(session);
-
-    let maxFgSeq = 0;
-    for (const b of allYearFg) {
-      if (b.batchNumber) {
-        const parts = b.batchNumber.split('-');
-        const seq = parseInt(parts[parts.length - 1], 10);
-        if (!isNaN(seq) && seq > maxFgSeq) maxFgSeq = seq;
-      }
+    const qty = Number(initialQuantity) || (batch ? batch.finalOutputWeight : 0) || (plan ? plan.plannedBatchSize : 0);
+    if (qty <= 0) {
+      throw new Error('Initial quantity must be greater than 0 kg');
     }
-    const batchNumber = `${fgPrefix}${(maxFgSeq + 1).toString().padStart(4, '0')}`;
+
+    const batchNumber = await generateFgBatchNumber(session);
 
     const fgBatch = new FinishedGoodsBatch({
       batchNumber,
-      masterProductId: masterProductId,
-      masterProductName: masterProductName,
+      masterProductId,
+      masterProductName,
       productionPlanId: plan ? plan._id : null,
-      manufacturingBatchId: batch ? batch._id : manufacturingBatchId,
-      qcId,
-      initialQuantity,
-      currentQuantity: initialQuantity,
-      manufacturingDate,
-      expiryDate
+      manufacturingBatchId: batch ? batch._id : (manufacturingBatchId || null),
+      qcId: qcId || null,
+      initialQuantity: qty,
+      currentQuantity: qty,
+      manufacturingDate: manufacturingDate ? new Date(manufacturingDate) : new Date(),
+      expiryDate: expiryDate ? new Date(expiryDate) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
     });
 
     await fgBatch.save({ session });
 
     // Update MasterProduct Stock
-    masterProduct.totalStockKg += initialQuantity;
+    masterProduct.totalStockKg = Number(((masterProduct.totalStockKg || 0) + qty).toFixed(4));
     await masterProduct.save({ session });
 
-    // Find and update the sub-products proportionately (optional, based on your logic, but commonly done via logs or MasterProduct sync)
-    // For now, we log the addition
+    const sourceLabel = batch ? `Batch ${batch.batchNumber || batch._id}` : (plan ? `Plan ${plan.planNumber}` : 'Direct Entry');
     const log = new InventoryLog({
       productId: masterProduct._id.toString(),
       productName: masterProduct.name,
-      changeQuantity: initialQuantity,
+      changeQuantity: qty,
       type: 'Production Output',
       dateTime: new Date(),
-      notes: `Generated FG Batch ${batchNumber} from Plan ${plan.planNumber}`,
+      notes: `Generated FG Batch ${batchNumber} from ${sourceLabel}`,
     });
     await log.save({ session });
 
-    // Mark plan as COMPLETED
-    plan.status = 'COMPLETED';
-    await plan.save({ session });
+    if (plan) {
+      plan.status = 'COMPLETED';
+      await plan.save({ session });
+    }
 
     await session.commitTransaction();
     res.status(201).json({ success: true, data: fgBatch });
   } catch (error) {
     await session.abortTransaction();
     console.error('Error generating Finished Goods:', error);
+    res.status(400).json({ success: false, message: error.message || 'Server error' });
+  } finally {
+    session.endSession();
+  }
+});
+
+// @desc    Find or create Finished Goods Batch for a QC-passed Manufacturing Batch (no Production Plan needed)
+// @route   POST /api/finished-goods/from-batch/:batchId
+// @access  Private (Admin)
+router.post('/from-batch/:batchId', protect, admin, async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const batchId = req.params.batchId;
+    let fgBatch = await FinishedGoodsBatch.findOne({ manufacturingBatchId: batchId }).session(session);
+    if (fgBatch) {
+      await session.commitTransaction();
+      return res.json({ success: true, data: fgBatch });
+    }
+
+    const mBatch = await ManufacturingBatch.findById(batchId).session(session);
+    if (!mBatch) {
+      throw new Error('Manufacturing batch not found');
+    }
+
+    if (mBatch.status !== 'QC_PASSED' && mBatch.status !== 'INVENTORY ADDED' && mBatch.qcStatus !== 'PASSED') {
+      throw new Error('Manufacturing batch must pass Quality Control before packaging allocation.');
+    }
+
+    const masterProduct = await MasterProduct.findById(mBatch.targetProductId).session(session);
+    if (!masterProduct) {
+      throw new Error('Master product not found for this batch');
+    }
+
+    const qty = Number(mBatch.finalOutputWeight) || 0;
+    if (qty <= 0) {
+      throw new Error('Batch output weight must be greater than 0 kg');
+    }
+
+    const batchNumber = await generateFgBatchNumber(session);
+
+    fgBatch = new FinishedGoodsBatch({
+      batchNumber,
+      masterProductId: mBatch.targetProductId,
+      masterProductName: mBatch.targetProductName || masterProduct.name,
+      productionPlanId: mBatch.productionPlanId || null,
+      manufacturingBatchId: mBatch._id,
+      initialQuantity: qty,
+      currentQuantity: qty,
+      manufacturingDate: mBatch.timestamp || new Date(),
+      expiryDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+    });
+    await fgBatch.save({ session });
+
+    // Credit bulk stock only if this batch wasn't already credited before
+    if (!mBatch.addedToInventory) {
+      masterProduct.totalStockKg = Number(((masterProduct.totalStockKg || 0) + qty).toFixed(4));
+      await masterProduct.save({ session });
+
+      const log = new InventoryLog({
+        productId: masterProduct._id.toString(),
+        productName: masterProduct.name,
+        changeQuantity: qty,
+        type: 'Production Output',
+        dateTime: new Date(),
+        notes: `Generated FG Batch ${batchNumber} from Manufacturing Batch ${mBatch.batchNumber || mBatch._id}`,
+      });
+      await log.save({ session });
+    }
+
+    await session.commitTransaction();
+    res.status(201).json({ success: true, data: fgBatch });
+  } catch (error) {
+    await session.abortTransaction();
+    console.error('Error resolving FG batch from manufacturing batch:', error);
     res.status(400).json({ success: false, message: error.message || 'Server error' });
   } finally {
     session.endSession();
@@ -112,6 +252,7 @@ router.get('/', protect, admin, async (req, res) => {
     const query = {};
     if (req.query.status) query.status = req.query.status;
     if (req.query.masterProductId) query.masterProductId = req.query.masterProductId;
+    if (req.query.manufacturingBatchId) query.manufacturingBatchId = req.query.manufacturingBatchId;
 
     // Auto-heal: Ensure batches with 0 currentQuantity are marked DEPLETED
     await FinishedGoodsBatch.updateMany(
@@ -149,7 +290,6 @@ router.put('/:id/status', protect, async (req, res) => {
     // If deleting, permanently remove document and allocations
     if (status === 'DELETED') {
       try {
-        const PackagingAllocation = require('../models/PackagingAllocation');
         await PackagingAllocation.deleteMany({ finishedGoodsBatchId: batch._id });
       } catch (allocErr) {
         console.error('Error deleting packaging allocations:', allocErr);
@@ -168,109 +308,162 @@ router.put('/:id/status', protect, async (req, res) => {
   }
 });
 
-// @desc    Allocate packaging (convert bulk to packets) -> Pending Stock Approval
+// @desc    Allocate packaging (convert bulk to packets), optionally auto-approving in one atomic transaction
 // @route   POST /api/finished-goods/:id/allocate
 // @access  Private (Admin)
 router.post('/:id/allocate', protect, admin, async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
   try {
     const batchId = req.params.id;
-    const { allocations } = req.body; // Array of { productId, allocatedKg }
-    const PackagingAllocation = require('../models/PackagingAllocation');
-    
-    const batch = await FinishedGoodsBatch.findById(batchId);
+    const { allocations, autoApprove } = req.body;
+
+    if (!Array.isArray(allocations) || allocations.length === 0) {
+      throw new Error('No packaging allocations provided.');
+    }
+
+    const batch = await FinishedGoodsBatch.findById(batchId).session(session);
     if (!batch) throw new Error('Finished Goods Batch not found');
 
-    // Guard: Prevent duplicate pending packaging allocations for the same batch
-    const existingPending = await PackagingAllocation.findOne({
-      finishedGoodsBatchId: batchId,
-      status: 'PENDING_STOCK_APPROVAL'
-    });
-    if (existingPending) {
-      return res.status(400).json({
-        success: false,
-        message: `A packaging allocation (${existingPending.allocationNumber}) is already pending approval for this batch.`
-      });
-    }
-
-    let totalAllocated = 0;
-    for (let alloc of allocations) {
-      totalAllocated += Number(alloc.allocatedKg);
-    }
-
-    if (totalAllocated > batch.currentQuantity) {
-      throw new Error(`Insufficient bulk quantity. Available: ${batch.currentQuantity} kg, Requested: ${totalAllocated} kg`);
+    // Only enforce duplicate-pending guard when creating a new pending allocation (not autoApprove)
+    if (!autoApprove) {
+      const existingPending = await PackagingAllocation.findOne({
+        finishedGoodsBatchId: batchId,
+        status: 'PENDING_STOCK_APPROVAL'
+      }).session(session);
+      if (existingPending) {
+        await session.abortTransaction();
+        return res.status(400).json({
+          success: false,
+          message: `A packaging allocation (${existingPending.allocationNumber}) is already pending approval for this batch.`
+        });
+      }
     }
 
     const allocationItems = [];
+    let totalAllocated = 0;
 
-    for (let alloc of allocations) {
-      if (alloc.allocatedKg <= 0) continue;
+    for (const alloc of allocations) {
+      const rawKg = Number(alloc.allocatedKg) || 0;
+      const rawPackets = parseInt(alloc.packetCount, 10) || 0;
+      if (rawKg <= 0 && rawPackets <= 0) continue;
 
-      const product = await Product.findById(alloc.productId);
+      const product = await Product.findById(alloc.productId).session(session);
       if (!product) throw new Error(`Product not found for id ${alloc.productId}`);
 
-      // Calculate size in KG from packSize string (e.g. '100g' -> 0.1, '1kg' -> 1.0, '50g-1kg' -> 1.0)
-      let sizeInKg = 0;
-      const lower = product.packSize.toLowerCase().trim();
-
-      if (lower.includes('50') && (lower.includes('1kg') || lower.includes('1 kg') || lower.includes('bag'))) {
-        sizeInKg = 1.0;
-      } else {
-        const kgMatch = /([0-9.]+)\s*kg/.exec(lower);
-        if (kgMatch) {
-          sizeInKg = parseFloat(kgMatch[1]) || 1.0;
-        } else {
-          const gMatch = /([0-9.]+)\s*(?:grams|gram|gm|g)/.exec(lower);
-          if (gMatch) {
-            sizeInKg = (parseFloat(gMatch[1]) || 0) / 1000.0;
-          }
-        }
-      }
-
+      const sizeInKg = parsePackSizeKg(product.packSize);
       if (sizeInKg <= 0) throw new Error(`Could not parse packSize: ${product.packSize}`);
 
-      const packetCount = Math.floor(alloc.allocatedKg / sizeInKg);
+      const packetCount = rawPackets > 0
+        ? rawPackets
+        : Math.floor((rawKg / sizeInKg) + 1e-9);
+
+      if (packetCount <= 0) continue;
+
+      // Use exact convertible weight so partial leftover grams are not lost from bulk stock
+      const actualAllocatedKg = Number((packetCount * sizeInKg).toFixed(4));
+      totalAllocated = Number((totalAllocated + actualAllocatedKg).toFixed(4));
 
       allocationItems.push({
         productId: product._id,
         packSize: product.packSize,
         packSizeKg: sizeInKg,
-        allocatedKg: alloc.allocatedKg,
+        allocatedKg: actualAllocatedKg,
         calculatedPacketCount: packetCount,
       });
     }
-    
-    const count = await PackagingAllocation.countDocuments();
-    const allocationNumber = `PKG-${new Date().getFullYear()}-${(count + 1).toString().padStart(4, '0')}`;
+
+    if (allocationItems.length === 0 || totalAllocated <= 0) {
+      throw new Error('Please allocate at least 1 whole packet.');
+    }
+
+    if (totalAllocated > batch.currentQuantity + 1e-6) {
+      throw new Error(`Insufficient bulk quantity. Available: ${batch.currentQuantity} kg, Requested: ${totalAllocated} kg`);
+    }
+
+    const allocationNumber = await generateAllocationNumber(session);
+    const userId = getRequestUserId(req);
 
     const packagingAlloc = new PackagingAllocation({
       allocationNumber,
       finishedGoodsBatchId: batch._id,
-      status: 'PENDING_STOCK_APPROVAL',
+      status: autoApprove ? 'APPROVED' : 'PENDING_STOCK_APPROVAL',
       allocations: allocationItems,
       totalAllocatedKg: totalAllocated,
-      preparedBy: req.user.uid || req.user._id || 'admin',
+      preparedBy: userId,
+      ...(autoApprove ? { approvedBy: userId, approvedAt: new Date() } : {}),
     });
-    
-    await packagingAlloc.save();
-    
-    res.status(201).json({ 
-      success: true, 
-      message: 'Packaging allocation saved and pending stock approval.',
-      data: packagingAlloc 
+
+    await packagingAlloc.save({ session });
+
+    if (autoApprove) {
+      for (const item of allocationItems) {
+        const product = await Product.findById(item.productId).session(session);
+        if (product) {
+          product.remainingStock = (product.remainingStock || 0) + item.calculatedPacketCount;
+          await product.save({ session });
+
+          const log = new InventoryLog({
+            productId: product._id.toString(),
+            productName: product.name,
+            changeQuantity: item.calculatedPacketCount,
+            type: 'Packaging',
+            dateTime: new Date(),
+            notes: `Packed ${item.calculatedPacketCount} packets (${item.allocatedKg}kg) from Batch ${batch.batchNumber}`,
+          });
+          await log.save({ session });
+        }
+      }
+
+      batch.currentQuantity = Number((batch.currentQuantity - totalAllocated).toFixed(4));
+      if (batch.currentQuantity <= 0.0001) {
+        batch.currentQuantity = 0;
+        batch.status = 'DEPLETED';
+      }
+      await batch.save({ session });
+
+      if (batch.masterProductId) {
+        const masterProduct = await MasterProduct.findById(batch.masterProductId).session(session);
+        if (masterProduct) {
+          masterProduct.totalStockKg = Math.max(0, Number(((masterProduct.totalStockKg || 0) - totalAllocated).toFixed(4)));
+          await masterProduct.save({ session });
+        }
+      }
+
+      if (batch.manufacturingBatchId) {
+        const mBatch = await ManufacturingBatch.findById(batch.manufacturingBatchId).session(session);
+        if (mBatch) {
+          mBatch.addedToInventory = true;
+          mBatch.status = 'INVENTORY ADDED';
+          await mBatch.save({ session });
+        }
+      }
+    }
+
+    await session.commitTransaction();
+    res.status(201).json({
+      success: true,
+      autoApproved: Boolean(autoApprove),
+      message: autoApprove
+        ? 'Packets allocated and retail inventory updated successfully.'
+        : 'Packaging allocation saved and pending stock approval.',
+      data: packagingAlloc
     });
   } catch (error) {
+    await session.abortTransaction();
     console.error('Error allocating packaging:', error);
     res.status(400).json({ success: false, message: error.message || 'Server error' });
+  } finally {
+    session.endSession();
   }
 });
 
 // @desc    Get pending packaging allocations
 // @route   GET /api/finished-goods/allocations/pending
-// @access  Private
-router.get('/allocations/pending', protect, superAdmin, async (req, res) => {
+// @access  Private (Admin)
+router.get('/allocations/pending', protect, admin, async (req, res) => {
   try {
-    const PackagingAllocation = require('../models/PackagingAllocation');
     const allocations = await PackagingAllocation.find({ status: 'PENDING_STOCK_APPROVAL' })
       .populate('finishedGoodsBatchId')
       .populate('preparedBy', 'name email')
@@ -284,12 +477,11 @@ router.get('/allocations/pending', protect, superAdmin, async (req, res) => {
 
 // @desc    Approve a packaging allocation (Atomic Posting)
 // @route   POST /api/finished-goods/allocations/:id/approve
-// @access  Private
-router.post('/allocations/:id/approve', protect, async (req, res) => {
+// @access  Private (Admin)
+router.post('/allocations/:id/approve', protect, admin, async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const PackagingAllocation = require('../models/PackagingAllocation');
     const alloc = await PackagingAllocation.findById(req.params.id).session(session);
     if (!alloc) throw new Error('Allocation not found');
     if (alloc.status !== 'PENDING_STOCK_APPROVAL') {
@@ -299,15 +491,14 @@ router.post('/allocations/:id/approve', protect, async (req, res) => {
     const batch = await FinishedGoodsBatch.findById(alloc.finishedGoodsBatchId).session(session);
     if (!batch) throw new Error('Finished Goods Batch not found');
 
-    if (alloc.totalAllocatedKg > batch.currentQuantity) {
+    if (alloc.totalAllocatedKg > batch.currentQuantity + 1e-6) {
       throw new Error(`Insufficient bulk quantity. Available: ${batch.currentQuantity} kg, Requested: ${alloc.totalAllocatedKg} kg`);
     }
 
-    // Process each product allocation
-    for (let item of alloc.allocations) {
+    for (const item of alloc.allocations) {
       const product = await Product.findById(item.productId).session(session);
       if (product) {
-        product.remainingStock += item.calculatedPacketCount;
+        product.remainingStock = (product.remainingStock || 0) + item.calculatedPacketCount;
         await product.save({ session });
 
         const log = new InventoryLog({
@@ -322,34 +513,29 @@ router.post('/allocations/:id/approve', protect, async (req, res) => {
       }
     }
 
-    // Deduct from bulk stock
-    batch.currentQuantity -= alloc.totalAllocatedKg;
-    if (batch.currentQuantity <= 0) {
+    batch.currentQuantity = Number((batch.currentQuantity - alloc.totalAllocatedKg).toFixed(4));
+    if (batch.currentQuantity <= 0.0001) {
       batch.currentQuantity = 0;
       batch.status = 'DEPLETED';
     }
-    
-    // Also deduct from MasterProduct totalStockKg
+
     const masterProduct = await MasterProduct.findById(batch.masterProductId).session(session);
     if (masterProduct) {
-      masterProduct.totalStockKg -= alloc.totalAllocatedKg;
-      if (masterProduct.totalStockKg < 0) masterProduct.totalStockKg = 0;
+      masterProduct.totalStockKg = Math.max(0, Number(((masterProduct.totalStockKg || 0) - alloc.totalAllocatedKg).toFixed(4)));
       await masterProduct.save({ session });
     }
 
     await batch.save({ session });
 
-    // Update allocation status
     alloc.status = 'APPROVED';
-    alloc.approvedBy = req.user._id || req.user.uid || 'admin';
+    alloc.approvedBy = getRequestUserId(req);
     alloc.approvedAt = new Date();
     await alloc.save({ session });
 
-    // Update original ManufacturingBatch status
     if (batch.manufacturingBatchId) {
-      const ManufacturingBatch = require('../models/ManufacturingBatch');
       const mBatch = await ManufacturingBatch.findById(batch.manufacturingBatchId).session(session);
       if (mBatch) {
+        mBatch.addedToInventory = true;
         mBatch.status = 'INVENTORY ADDED';
         await mBatch.save({ session });
       }
@@ -368,13 +554,12 @@ router.post('/allocations/:id/approve', protect, async (req, res) => {
 
 // @desc    Return a packaging allocation for correction
 // @route   POST /api/finished-goods/allocations/:id/return
-// @access  Private
-router.post('/allocations/:id/return', protect, superAdmin, async (req, res) => {
+// @access  Private (Admin)
+router.post('/allocations/:id/return', protect, admin, async (req, res) => {
   try {
     const { reason } = req.body;
     if (!reason) throw new Error('Reason is required for returning an allocation');
 
-    const PackagingAllocation = require('../models/PackagingAllocation');
     const alloc = await PackagingAllocation.findById(req.params.id);
     if (!alloc) throw new Error('Allocation not found');
     if (alloc.status !== 'PENDING_STOCK_APPROVAL') {
@@ -385,27 +570,38 @@ router.post('/allocations/:id/return', protect, superAdmin, async (req, res) => 
     alloc.rejectionReason = reason;
     await alloc.save();
 
-    res.json({ success: true, message: 'Allocation returned to packaging operator for correction.', data: alloc });
+    res.json({ success: true, message: 'Allocation returned for correction.', data: alloc });
   } catch (error) {
     console.error('Error returning allocation:', error);
     res.status(400).json({ success: false, message: error.message || 'Server error' });
   }
 });
 
+// @desc    Delete/cancel an unapproved packaging allocation
+// @route   DELETE /api/finished-goods/allocations/:id
+// @access  Private (Admin)
+router.delete('/allocations/:id', protect, admin, async (req, res) => {
+  try {
+    const alloc = await PackagingAllocation.findById(req.params.id);
+    if (!alloc) return res.status(404).json({ success: false, message: 'Allocation not found' });
+    if (alloc.status === 'APPROVED') {
+      return res.status(400).json({ success: false, message: 'Cannot delete an already approved allocation.' });
+    }
+    await PackagingAllocation.findByIdAndDelete(alloc._id);
+    res.json({ success: true, message: 'Pending allocation cancelled.' });
+  } catch (error) {
+    console.error('Error cancelling allocation:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+});
 
 // @desc    Get packaging allocations by manufacturing batch ID
 // @route   GET /api/finished-goods/allocations/by-manufacturing-batch/:id
 // @access  Private
 router.get('/allocations/by-manufacturing-batch/:id', protect, async (req, res) => {
   try {
-    const FinishedGoodsBatch = require('../models/FinishedGoodsBatch');
-    const PackagingAllocation = require('../models/PackagingAllocation');
-    const ManufacturingBatch = require('../models/ManufacturingBatch');
-    
-    // Strategy 1: Find FinishedGoodsBatch directly linked to this specific manufacturingBatchId
     let fgBatches = await FinishedGoodsBatch.find({ manufacturingBatchId: req.params.id });
 
-    // Strategy 2: If not found, check if manufacturing batch has a productionPlanId
     if (!fgBatches || fgBatches.length === 0) {
       const mBatch = await ManufacturingBatch.findById(req.params.id);
       if (mBatch && mBatch.productionPlanId) {
@@ -423,7 +619,7 @@ router.get('/allocations/by-manufacturing-batch/:id', protect, async (req, res) 
       .populate('preparedBy', 'name email')
       .populate('allocations.productId', 'name packSize')
       .sort({ createdAt: -1 });
-      
+
     res.json({ success: true, data: allocations });
   } catch (error) {
     console.error('Error fetching allocations by manufacturing batch:', error);
@@ -436,9 +632,6 @@ router.get('/allocations/by-manufacturing-batch/:id', protect, async (req, res) 
 // @access  Private (Admin)
 router.get('/allocations/by-fg-batch/:id', protect, admin, async (req, res) => {
   try {
-    const PackagingAllocation = require('../models/PackagingAllocation');
-    const Product = require('../models/Product');
-
     const allocations = await PackagingAllocation.find({ finishedGoodsBatchId: req.params.id })
       .populate('preparedBy', 'name email')
       .populate('approvedBy', 'name email')
@@ -505,7 +698,6 @@ router.delete('/:id', protect, async (req, res) => {
 
     // Delete associated packaging allocations if any
     try {
-      const PackagingAllocation = require('../models/PackagingAllocation');
       await PackagingAllocation.deleteMany({ finishedGoodsBatchId: fgBatch._id });
     } catch (allocErr) {
       console.error('Error deleting packaging allocations:', allocErr);

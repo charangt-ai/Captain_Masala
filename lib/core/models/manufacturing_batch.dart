@@ -40,7 +40,9 @@ class ManufacturingBatch {
   String? targetProductId;
   String? targetProductName;
   String? planNumber;
+  String? batchNumber;
   String? productionPlanId;
+  String? qcStatus;
 
   String? createdById;
   String? createdByName;
@@ -92,7 +94,10 @@ class ManufacturingBatch {
   double? weightBeforeGrinding;
   double? weightAfterGrinding;
 
-  double get grindingLoss => (weightBeforeGrinding ?? 0) - (weightAfterGrinding ?? 0);
+  double get grindingLoss {
+    if (weightBeforeGrinding == null || weightAfterGrinding == null) return 0.0;
+    return (weightBeforeGrinding! - weightAfterGrinding!).clamp(0.0, double.infinity);
+  }
 
   double get finalOutputWeight => weightAfterGrinding ?? 0;
 
@@ -131,6 +136,8 @@ class ManufacturingBatch {
       'createdByName': createdByName,
       'timestamp': DateTime.now().toIso8601String(),
       'status': 'PENDING APPROVAL',
+      'batchNumber': batchNumber,
+      'qcStatus': qcStatus,
     };
   }
 
@@ -140,7 +147,9 @@ class ManufacturingBatch {
     batch.targetProductId = map['targetProductId'];
     batch.targetProductName = map['targetProductName'];
     batch.planNumber = map['planNumber'];
+    batch.batchNumber = map['batchNumber'];
     batch.productionPlanId = map['productionPlanId'];
+    batch.qcStatus = map['qcStatus'];
     batch.rawMaterialName = map['rawMaterialName'];
     batch.rawMaterialQuantity = (map['rawMaterialQuantity'] as num?)?.toDouble();
     batch.rawMaterialAmount = (map['rawMaterialAmount'] as num?)?.toDouble();

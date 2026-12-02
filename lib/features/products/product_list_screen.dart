@@ -168,8 +168,8 @@ class ProductListScreen extends StatelessWidget {
   double _getSizeInKg(String packSizeStr) {
     final lower = packSizeStr.toLowerCase().trim();
 
-    // 1. Compound master bags like "50g-1kg", "50g - 1 kg bag", "50 gram - 1 kg bag"
-    if (lower.contains('50') && (lower.contains('1kg') || lower.contains('1 kg') || lower.contains('bag'))) {
+    // 1. Compound master bags like "50g-1kg", "50g - 1 kg bag"
+    if (lower.contains('50') && (lower.contains('1kg') || lower.contains('1 kg'))) {
       return 1.0;
     }
 
@@ -217,7 +217,7 @@ class ProductListScreen extends StatelessWidget {
               final c = controllers[p.id];
               final val = double.tryParse(c?.text ?? '') ?? 0.0;
               final sizeInKg = _getSizeInKg(p.packSize);
-              final pkts = sizeInKg > 0 ? (val / sizeInKg).floor() : 0;
+              final pkts = sizeInKg > 0 ? (val / sizeInKg + 1e-9).floor() : 0;
               final actualKgUsed = pkts * sizeInKg;
               if (val > 0 && pkts > 0) {
                 totalAllocatedKg += actualKgUsed;
@@ -333,7 +333,7 @@ class ProductListScreen extends StatelessWidget {
                       final c = controllers[p.id]!;
                       final val = double.tryParse(c.text) ?? 0.0;
                       final sizeInKg = _getSizeInKg(p.packSize);
-                      final pkts = sizeInKg > 0 ? (val / sizeInKg).floor() : 0;
+                      final pkts = sizeInKg > 0 ? (val / sizeInKg + 1e-9).floor() : 0;
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),

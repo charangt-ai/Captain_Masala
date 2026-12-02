@@ -297,8 +297,9 @@ class _FinishedGoodsScreenState extends State<FinishedGoodsScreen> with SingleTi
                                     Text(dateStr, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                                   const Divider(height: 16),
                                   ...items.map((item) {
-                                    final pName = item['productId']?['name'] ?? 'Product';
-                                    final pSize = item['packSize'] ?? item['productId']?['packSize'] ?? '';
+                                    final prod = item['productId'];
+                                    final pName = prod is Map ? (prod['name'] ?? 'Product') : 'Product';
+                                    final pSize = item['packSize'] ?? (prod is Map ? prod['packSize'] : null) ?? '';
                                     final count = item['calculatedPacketCount'] ?? 0;
                                     final kg = item['allocatedKg'] ?? 0;
                                     return Padding(
@@ -629,8 +630,8 @@ class _FinishedGoodsScreenState extends State<FinishedGoodsScreen> with SingleTi
         builder: (_) => PackagingAllocationScreen(batch: batch),
       ),
     );
-    if (shouldRefresh == true) {
-      _loadBatches();
+    if (shouldRefresh == true && mounted) {
+      await _loadBatches();
     }
   }
 

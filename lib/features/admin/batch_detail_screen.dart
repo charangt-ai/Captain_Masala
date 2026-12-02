@@ -8,6 +8,9 @@ import '../../core/theme.dart';
 import '../../core/permissions.dart';
 import '../reports/batch_report_pdf_generator.dart';
 import '../../core/services/api_config.dart';
+import '../../core/models/inventory/finished_goods_batch.dart';
+import '../production/quality_control_screen.dart';
+import '../production/packaging_allocation_screen.dart';
 
 class BatchDetailScreen extends StatefulWidget {
   final ManufacturingBatch batch;
@@ -92,6 +95,52 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
+  }
+
+  Future<void> _openPackageAllocation() async {
+    if (batch.id == null || batch.id!.isEmpty) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+
+    final res = await widget.dbService.resolveFgBatchForManufacturingBatch(batch.id!);
+    if (!mounted) return;
+    Navigator.pop(context); // Close loader
+
+    if (res['success'] == true && res['batch'] is FinishedGoodsBatch) {
+      final fgBatch = res['batch'] as FinishedGoodsBatch;
+      if (fgBatch.currentQuantity <= 0 || fgBatch.status == 'DEPLETED') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('All bulk powder from this batch has already been packed into packets.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        return;
+      }
+
+      final updated = await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => PackagingAllocationScreen(batch: fgBatch)),
+      );
+      if (updated == true && mounted) {
+        final allBatches = await widget.dbService.fetchMonthlyBatches();
+        final refreshed = allBatches.where((b) => b.id == batch.id).toList();
+        if (refreshed.isNotEmpty) {
+          setState(() => batch = refreshed.first);
+        }
+        _fetchAllocations();
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message'] ?? 'Could not open package allocation for this batch.'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
@@ -258,8 +307,8 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
                   const Divider(height: 24),
                   ...items.map((item) {
                     final product = item['productId'];
-                    final pName = product != null ? product['name'] : 'Unknown Product';
-                    final packSize = product != null ? product['packSize'] : 'N/A';
+                    final pName = product is Map ? (product['name'] ?? 'Product') : 'Unknown Product';
+                    final packSize = item['packSize'] ?? (product is Map ? product['packSize'] : 'N/A');
                     final packets = item['calculatedPacketCount'] ?? 0;
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 8.0),
@@ -552,6 +601,54 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
             // Actions
             const Text('Actions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 12),
+
+            // Go to Quality Control Button (if not yet QC_PASSED or INVENTORY ADDED)
+            if (!batch.addedToInventory && batch.status != 'QC_PASSED' && batch.status != 'INVENTORY ADDED') ...[
+              ElevatedButton.icon(
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => QualityControlScreen(batch: batch),
+                    ),
+                  );
+                  // Refresh batch details upon returning
+                  final allBatches = await widget.dbService.fetchMonthlyBatches();
+                  final refreshed = allBatches.where((b) => b.id == batch.id).toList();
+                  if (refreshed.isNotEmpty && mounted) {
+                    setState(() {
+                      batch = refreshed.first;
+                    });
+                  }
+                  _fetchAllocations();
+                },
+                icon: const Icon(Icons.verified_outlined, size: 20),
+                label: const Text('Go to Quality Control (QC)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.amber.shade800,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+
+            // Go to Package Allocation Button (after QC has passed)
+            if (batch.status == 'QC_PASSED' || batch.status == 'INVENTORY ADDED') ...[
+              ElevatedButton.icon(
+                onPressed: _openPackageAllocation,
+                icon: const Icon(Icons.shopping_bag_outlined, size: 20),
+                label: const Text('Allocate to Packets (Packaging)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.indigo.shade700,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+
             ElevatedButton.icon(
               onPressed: () => _showReportOptionsDialog(context, batch),
               icon: const Icon(Icons.picture_as_pdf),

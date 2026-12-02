@@ -120,11 +120,11 @@ router.post('/:id/allocate-to-packets', protect, async (req, res) => {
       }
     }
 
-    if (totalKgToDeduct > masterProduct.totalStockKg) {
+    if (totalKgToDeduct > masterProduct.totalStockKg + 1e-6) {
       throw new Error(`Insufficient bulk stock. Available: ${masterProduct.totalStockKg} kg, requested: ${totalKgToDeduct} kg`);
     }
 
-    masterProduct.totalStockKg = Math.max(0, masterProduct.totalStockKg - totalKgToDeduct);
+    masterProduct.totalStockKg = Math.max(0, Number((masterProduct.totalStockKg - totalKgToDeduct).toFixed(4)));
     await masterProduct.save({ session });
 
     await session.commitTransaction();

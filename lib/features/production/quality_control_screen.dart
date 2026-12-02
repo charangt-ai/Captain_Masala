@@ -3,12 +3,20 @@ import 'package:provider/provider.dart';
 import '../../core/services/database_service.dart';
 import '../../core/models/production_plan.dart';
 import '../../core/models/master_product.dart';
+import '../../core/models/manufacturing_batch.dart';
 import 'finished_goods_screen.dart';
 
 class QualityControlScreen extends StatefulWidget {
   final String? initialPlanId;
+  final String? initialBatchId;
+  final ManufacturingBatch? batch;
 
-  const QualityControlScreen({super.key, this.initialPlanId});
+  const QualityControlScreen({
+    super.key,
+    this.initialPlanId,
+    this.initialBatchId,
+    this.batch,
+  });
 
   @override
   State<QualityControlScreen> createState() => _QualityControlScreenState();
@@ -16,8 +24,11 @@ class QualityControlScreen extends StatefulWidget {
 
 class _QualityControlScreenState extends State<QualityControlScreen> {
   List<ProductionPlan> _pendingQCPlans = [];
+  List<ManufacturingBatch> _pendingQCBatches = [];
   String? _selectedPlanId;
+  String? _selectedBatchId;
   ProductionPlan? _selectedPlan;
+  ManufacturingBatch? _selectedBatch;
   bool _isLoading = true;
   bool _isSubmitting = false;
 
@@ -35,46 +46,90 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
   @override
   void initState() {
     super.initState();
-    _loadPendingQCPlans();
+    if (widget.batch != null) {
+      _selectedBatch = widget.batch;
+      _selectedBatchId = widget.batch!.id;
+      _initBatchState(widget.batch!);
+      setState(() => _isLoading = false);
+    } else {
+      _loadPendingQCPlans();
+    }
   }
 
-  @override
-  void dispose() {
-    _batchWeightController.dispose();
-    _sampleSizeController.dispose();
-    _remarksController.dispose();
-    _rejectionController.dispose();
-    for (var controller in _actualValueControllers.values) {
-      controller.dispose();
+  void _initBatchState(ManufacturingBatch batch) {
+    _batchWeightController.text = batch.finalOutputWeight > 0 
+        ? batch.finalOutputWeight.toStringAsFixed(1)
+        : (batch.totalRawMaterialQuantity > 0 ? batch.totalRawMaterialQuantity.toStringAsFixed(1) : '100.0');
+
+    if (_sampleSizeController.text.isEmpty) {
+      _sampleSizeController.text = '500';
     }
-    super.dispose();
+
+    for (var c in _actualValueControllers.values) {
+      c.dispose();
+    }
+    _actualValueControllers.clear();
+
+    _qcParameters = [
+      {'name': 'Moisture Content', 'expected': '< 10%', 'unit': '%', 'actual': '7.5%', 'isPassed': true},
+      {'name': 'Color & Visual Appearance', 'expected': 'Standard Uniform', 'unit': null, 'actual': 'Standard Red/Brown', 'isPassed': true},
+      {'name': 'Aroma & Pungency', 'expected': 'Strong Authentic', 'unit': null, 'actual': 'Pass - Characteristic', 'isPassed': true},
+      {'name': 'Granule Mesh Size', 'expected': 'Standard Ground Powder', 'unit': null, 'actual': 'Fine uniform mesh', 'isPassed': true},
+      {'name': 'Foreign Matter / Admixture', 'expected': 'Nil / Absent', 'unit': null, 'actual': 'Nil', 'isPassed': true},
+    ];
+
+    for (var param in _qcParameters) {
+      _actualValueControllers[param['name']] = TextEditingController(text: param['actual'] ?? '');
+    }
   }
 
   Future<void> _loadPendingQCPlans() async {
     setState(() => _isLoading = true);
     final db = Provider.of<DatabaseService>(context, listen: false);
-    final allPlans = await db.fetchProductionPlans();
-    
-    // Plans that have materials issued, are in production, or are specifically awaiting QC
-    final pending = allPlans.where((p) {
-      return p.status == 'QC_PENDING' || 
-             p.status == 'IN_PRODUCTION' || 
-             p.status == 'MATERIALS_ISSUED';
+
+    // Fetch manufacturing batches awaiting QC
+    final allBatches = await db.fetchMonthlyBatches();
+    final pendingBatches = allBatches.where((b) {
+      return b.status == 'QC_PENDING' || 
+             b.status == 'PRODUCTION_COMPLETE' || 
+             b.status == 'PENDING APPROVAL' ||
+             (b.qcStatus == 'PENDING' && b.status != 'QC_PASSED' && b.status != 'QC_FAILED');
     }).toList();
 
     setState(() {
-      _pendingQCPlans = pending;
+      _pendingQCBatches = pendingBatches;
       _isLoading = false;
     });
 
-    if (widget.initialPlanId != null) {
-      final matching = pending.where((p) => p.id == widget.initialPlanId).firstOrNull;
+    final targetBatchId = widget.initialBatchId ?? widget.batch?.id;
+    if (targetBatchId != null) {
+      final matching = allBatches.where((b) => b.id == targetBatchId).firstOrNull;
       if (matching != null) {
-        _onPlanIdSelected(matching.id);
+        _onBatchSelected(matching.id);
+        return;
       }
-    } else if (pending.isNotEmpty && _selectedPlanId == null) {
-      _onPlanIdSelected(pending.first.id);
     }
+    
+    if (pendingBatches.isNotEmpty) {
+      _onBatchSelected(pendingBatches.first.id);
+    }
+  }
+
+  void _onBatchSelected(String? batchId) {
+    if (batchId == null) return;
+    final batch = _pendingQCBatches.firstWhere(
+      (b) => b.id == batchId,
+      orElse: () => _pendingQCBatches.first,
+    );
+
+    setState(() {
+      _selectedBatchId = batch.id;
+      _selectedBatch = batch;
+      _selectedPlanId = null;
+      _selectedPlan = null;
+
+      _initBatchState(batch);
+    });
   }
 
   void _onPlanIdSelected(String? planId) {
@@ -99,6 +154,8 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
     setState(() {
       _selectedPlanId = plan.id;
       _selectedPlan = plan;
+      _selectedBatchId = null;
+      _selectedBatch = null;
       
       // Auto-prefill final batch weight with planned size if empty
       _batchWeightController.text = plan.plannedBatchSize > 0 
@@ -131,9 +188,9 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
   }
 
   Future<void> _submitQC() async {
-    if (_selectedPlan == null || _selectedPlan!.id == null) {
+    if (_selectedPlan == null && _selectedBatch == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a production plan first')),
+        const SnackBar(content: Text('Please select a batch or production plan first')),
       );
       return;
     }
@@ -167,8 +224,8 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
     }).toList();
 
     final qcData = {
-      'productionPlanId': _selectedPlan!.id,
-      'manufacturingBatchId': _selectedPlan!.manufacturingBatchId ?? _selectedPlan!.id,
+      if (_selectedPlan?.id != null) 'productionPlanId': _selectedPlan!.id,
+      'manufacturingBatchId': _selectedBatch?.id ?? _selectedPlan?.manufacturingBatchId ?? _selectedPlan?.id,
       'parameters': parameters,
       'overallResult': _overallResult,
       'batchWeight': weight,
@@ -199,6 +256,8 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
       } else {
         _selectedPlanId = null;
         _selectedPlan = null;
+        _selectedBatchId = null;
+        _selectedBatch = null;
         _loadPendingQCPlans();
       }
     } else {
@@ -234,7 +293,7 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_pendingQCPlans.isEmpty) ...[
+                  if (_selectedBatch == null && _pendingQCBatches.isEmpty) ...[
                     Expanded(
                       child: Center(
                         child: Column(
@@ -248,7 +307,7 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
                             ),
                             const SizedBox(height: 8),
                             const Text(
-                              'Create a production plan or start manufacturing to send batches to QC.',
+                              'Navigate to Stock Approval -> Batch Details to open QC for any batch.',
                               style: TextStyle(color: Colors.grey),
                               textAlign: TextAlign.center,
                             ),
@@ -257,29 +316,31 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
                       ),
                     ),
                   ] else ...[
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Select Production Plan for QC',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.inventory_2),
+                    if (widget.batch == null && _pendingQCBatches.length > 1)
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Batches Awaiting Quality Control',
+                          border: OutlineInputBorder(),
+                          prefixIcon: Icon(Icons.precision_manufacturing),
+                        ),
+                        value: _selectedBatchId,
+                        items: _pendingQCBatches.map((b) {
+                          return DropdownMenuItem<String>(
+                            value: b.id,
+                            child: Text(
+                              '${b.batchNumber ?? "Batch"} - ${b.targetProductName} (${b.finalOutputWeight.toStringAsFixed(1)} kg)',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: _onBatchSelected,
                       ),
-                      value: _selectedPlanId,
-                      items: _pendingQCPlans.map((p) {
-                        return DropdownMenuItem<String>(
-                          value: p.id,
-                          child: Text(
-                            '${p.planNumber} - ${p.masterProductName} (${p.status})',
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: _onPlanIdSelected,
-                    ),
-                    const SizedBox(height: 16),
+                    if (widget.batch == null && _pendingQCBatches.length > 1)
+                      const SizedBox(height: 16),
 
-                    if (_selectedPlan != null)
+                    if (_selectedBatch != null)
                       Expanded(
                         child: SingleChildScrollView(
                           child: Column(
@@ -292,29 +353,27 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
                                   padding: const EdgeInsets.all(12.0),
                                   child: Row(
                                     children: [
+                                      CircleAvatar(
+                                        backgroundColor: Colors.amber.shade200,
+                                        child: Icon(Icons.verified, color: Colors.amber.shade900),
+                                      ),
+                                      const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              _selectedPlan!.masterProductName,
-                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                                              overflow: TextOverflow.ellipsis,
-                                              maxLines: 1,
+                                              _selectedBatch!.targetProductName ?? 'Unknown Product',
+                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
                                             ),
                                             const SizedBox(height: 2),
-                                            Text('Plan Size: ${_selectedPlan!.plannedBatchSize} kg'),
+                                            Text(
+                                              'Batch No: ${_selectedBatch!.batchNumber ?? "Direct Batch"} • Status: ${_selectedBatch!.status ?? "Awaiting QC"}',
+                                              style: TextStyle(color: Colors.grey.shade800, fontSize: 13),
+                                            ),
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      Chip(
-                                        label: Text(
-                                          _selectedPlan!.status,
-                                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                                        ),
-                                        backgroundColor: Colors.amber[900],
-                                      )
                                     ],
                                   ),
                                 ),

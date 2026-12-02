@@ -282,7 +282,7 @@ class DatabaseService extends ChangeNotifier {
   List<RawMaterial> _rawMaterials = [];
   List<RawMaterial> get rawMaterials => _rawMaterials;
 
-  Future<void> _fetchMasterProducts() async {
+  Future<void> fetchMasterProducts() async {
     final res = await http.get(Uri.parse('${ApiConfig.baseUrl}/master-products'), headers: await _getHeaders());
     if (res.statusCode == 200) {
       final decoded = json.decode(res.body);
@@ -303,6 +303,8 @@ class DatabaseService extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<void> _fetchMasterProducts() => fetchMasterProducts();
 
   Future<void> fetchRawMaterials() async {
     final res = await http.get(Uri.parse('${ApiConfig.baseUrl}/inventory/raw-materials'), headers: await _getHeaders());
@@ -1304,6 +1306,153 @@ class DatabaseService extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error fetching allocations by FG batch: $e');
       return [];
+    }
+  }
+
+  Future<Map<String, dynamic>> resolveFgBatchForManufacturingBatch(String manufacturingBatchId) async {
+    try {
+      final headers = await _getHeaders();
+      final res = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/finished-goods/from-batch/$manufacturingBatchId'),
+        headers: headers,
+      );
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final decoded = json.decode(res.body);
+        if (decoded['data'] != null) {
+          return {
+            'success': true,
+            'batch': FinishedGoodsBatch.fromMap(decoded['data']),
+          };
+        }
+      }
+
+      // Fallback: query existing FG batches by manufacturingBatchId or all active
+      final listRes = await http.get(
+        Uri.parse('${ApiConfig.baseUrl}/finished-goods?manufacturingBatchId=$manufacturingBatchId'),
+        headers: headers,
+      );
+      if (listRes.statusCode == 200) {
+        final listDecoded = json.decode(listRes.body);
+        final List data = listDecoded['data'] ?? [];
+        final matching = data
+            .map((j) => FinishedGoodsBatch.fromMap(j))
+            .where((b) => b.manufacturingBatchId == manufacturingBatchId)
+            .toList();
+        if (matching.isNotEmpty) {
+          return {'success': true, 'batch': matching.first};
+        }
+      }
+
+      String msg = 'Finished goods batch not found for this manufacturing batch.';
+      try {
+        final decoded = json.decode(res.body);
+        if (decoded is Map && decoded['message'] != null) {
+          msg = decoded['message'];
+        }
+      } catch (_) {}
+      return {'success': false, 'message': msg};
+    } catch (e) {
+      debugPrint('Error resolving FG batch: $e');
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> allocateFinishedGoodsPackaging({
+    required String fgBatchId,
+    required List<Map<String, dynamic>> allocations,
+    bool autoApprove = true,
+  }) async {
+    try {
+      final headers = await _getHeaders();
+      final res = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/finished-goods/$fgBatchId/allocate'),
+        headers: headers,
+        body: json.encode({
+          'allocations': allocations,
+          'autoApprove': autoApprove,
+        }),
+      );
+
+      final decoded = json.decode(res.body);
+      if (res.statusCode != 200 && res.statusCode != 201) {
+        return {
+          'success': false,
+          'message': decoded['message'] ?? 'Allocation failed (${res.statusCode})',
+        };
+      }
+
+      final allocData = decoded['data'];
+      final allocId = allocData != null ? (allocData['_id'] ?? allocData['id']) : null;
+      final alreadyApproved = decoded['autoApproved'] == true ||
+          (allocData is Map && allocData['status'] == 'APPROVED');
+
+      if (autoApprove && !alreadyApproved && allocId != null) {
+        final approveRes = await http.post(
+          Uri.parse('${ApiConfig.baseUrl}/finished-goods/allocations/$allocId/approve'),
+          headers: headers,
+        );
+        final approveDecoded = json.decode(approveRes.body);
+        if (approveRes.statusCode != 200) {
+          return {
+            'success': false,
+            'partial': true,
+            'message': approveDecoded['message'] ?? 'Saved as pending, but approval failed.',
+          };
+        }
+      }
+
+      await refreshProductsAndStock();
+      return {
+        'success': true,
+        'message': decoded['message'] ?? 'Packets allocated and stock updated successfully.',
+        'data': allocData,
+      };
+    } catch (e) {
+      debugPrint('Error allocating FG packaging: $e');
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> approvePendingAllocation(String allocId) async {
+    try {
+      final res = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/finished-goods/allocations/$allocId/approve'),
+        headers: await _getHeaders(),
+      );
+      final decoded = json.decode(res.body);
+      if (res.statusCode == 200) {
+        await refreshProductsAndStock();
+        return {'success': true, 'message': decoded['message'] ?? 'Approved'};
+      }
+      return {'success': false, 'message': decoded['message'] ?? 'Failed to approve'};
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> cancelPendingAllocation(String allocId) async {
+    try {
+      final headers = await _getHeaders();
+      final res = await http.delete(
+        Uri.parse('${ApiConfig.baseUrl}/finished-goods/allocations/$allocId'),
+        headers: headers,
+      );
+      if (res.statusCode == 200) {
+        return {'success': true};
+      }
+      // Fallback if DELETE endpoint not yet live
+      final returnRes = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/finished-goods/allocations/$allocId/return'),
+        headers: headers,
+        body: json.encode({'reason': 'Cancelled by user'}),
+      );
+      if (returnRes.statusCode == 200) {
+        return {'success': true};
+      }
+      final decoded = json.decode(returnRes.body);
+      return {'success': false, 'message': decoded['message'] ?? 'Failed to cancel'};
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
     }
   }
 

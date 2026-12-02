@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'raw_material_stock_screen.dart';
-import '../production/production_plan_list_screen.dart';
 import '../production/quality_control_screen.dart';
 import '../production/finished_goods_screen.dart';
-import '../production/recipe_product_selector_screen.dart';
 import '../admin/manufacturing_process_screen.dart';
 
 class InventoryDashboardScreen extends StatelessWidget {
@@ -20,42 +18,22 @@ class InventoryDashboardScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         children: [
-          // STAGE 1: PROCUREMENT & MASTER DATA
+          // STAGE 1: RAW MATERIALS PROCUREMENT
           _buildStageHeader(
-            '1. Raw Materials & Formulations',
-            'Warehouse inventory stock & master spice recipes',
+            '1. Raw Materials Inventory',
+            'Warehouse inventory stock, valuation & material entries',
             Icons.inventory_outlined,
             Colors.teal,
           ),
-          GridView.count(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1.15,
-            children: [
-              _buildModernCard(
-                context,
-                title: 'Raw Material Stock',
-                subtitle: 'Warehouse inventory',
-                icon: Icons.category,
-                accentColor: Colors.orange.shade800,
-                onTap: () {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RawMaterialStockScreen()));
-                },
-              ),
-              _buildModernCard(
-                context,
-                title: 'Master Recipes',
-                subtitle: 'Formulations & BOM',
-                icon: Icons.menu_book,
-                accentColor: Colors.teal.shade700,
-                onTap: () {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RecipeProductSelectorScreen()));
-                },
-              ),
-            ],
+          _buildWideCard(
+            context,
+            title: 'Raw Material Stock',
+            subtitle: 'Warehouse inventory, live valuation & add new raw materials',
+            icon: Icons.category,
+            accentColor: Colors.orange.shade800,
+            onTap: () {
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RawMaterialStockScreen()));
+            },
           ),
 
           const SizedBox(height: 24),
@@ -63,39 +41,19 @@ class InventoryDashboardScreen extends StatelessWidget {
           // STAGE 2: FACTORY SHOP FLOOR & PROCESSING
           _buildStageHeader(
             '2. Factory Production Floor',
-            'Shift schedules, spice milling & processing yield losses',
+            'Select product to manufacture, enter raw materials & logs',
             Icons.precision_manufacturing_outlined,
             Colors.purple,
           ),
-          GridView.count(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1.15,
-            children: [
-              _buildModernCard(
-                context,
-                title: 'Production Planning',
-                subtitle: 'Daily batches schedule',
-                icon: Icons.calendar_month,
-                accentColor: Colors.purple.shade700,
-                onTap: () {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProductionPlanListScreen()));
-                },
-              ),
-              _buildModernCard(
-                context,
-                title: 'Manufacturing Yield',
-                subtitle: 'Roasting & grinding logs',
-                icon: Icons.factory,
-                accentColor: Colors.blueGrey.shade800,
-                onTap: () {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ManufacturingProcessScreen()));
-                },
-              ),
-            ],
+          _buildWideCard(
+            context,
+            title: 'Manufacturing Process',
+            subtitle: 'Select product, enter raw materials, roasting, grinding & yield',
+            icon: Icons.factory,
+            accentColor: Colors.purple.shade700,
+            onTap: () {
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ManufacturingProcessScreen()));
+            },
           ),
 
           const SizedBox(height: 24),
@@ -244,6 +202,76 @@ class InventoryDashboardScreen extends StatelessWidget {
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWideCard(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color accentColor,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: accentColor.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 30, color: accentColor),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey.shade400),
+              ],
+            ),
           ),
         ),
       ),

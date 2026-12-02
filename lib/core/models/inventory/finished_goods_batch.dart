@@ -50,26 +50,34 @@ class FinishedGoodsBatch {
     };
   }
 
+  static String? _extractId(dynamic val) {
+    if (val == null) return null;
+    if (val is Map) {
+      return (val['_id'] ?? val['id'])?.toString();
+    }
+    return val.toString();
+  }
+
   factory FinishedGoodsBatch.fromMap(Map<String, dynamic> map) {
     return FinishedGoodsBatch(
-      id: map['_id'] ?? map['id'],
-      batchNumber: map['batchNumber'] ?? '',
-      masterProductId: map['masterProductId'] ?? '',
-      masterProductName: map['masterProductName'],
-      productionPlanId: map['productionPlanId'],
-      manufacturingBatchId: map['manufacturingBatchId'],
-      qcId: map['qcId'],
+      id: _extractId(map['_id'] ?? map['id']),
+      batchNumber: map['batchNumber']?.toString() ?? '',
+      masterProductId: _extractId(map['masterProductId']) ?? '',
+      masterProductName: map['masterProductName']?.toString(),
+      productionPlanId: _extractId(map['productionPlanId']),
+      manufacturingBatchId: _extractId(map['manufacturingBatchId']),
+      qcId: _extractId(map['qcId']),
       initialQuantity: (map['initialQuantity'] as num?)?.toDouble() ?? 0.0,
       currentQuantity: (map['currentQuantity'] as num?)?.toDouble() ?? 0.0,
-      unit: map['unit'] ?? 'kg',
+      unit: map['unit']?.toString() ?? 'kg',
       manufacturingDate: map['manufacturingDate'] != null 
-          ? DateTime.parse(map['manufacturingDate']) 
+          ? DateTime.parse(map['manufacturingDate'].toString()) 
           : DateTime.now(),
       expiryDate: map['expiryDate'] != null 
-          ? DateTime.parse(map['expiryDate']) 
+          ? DateTime.parse(map['expiryDate'].toString()) 
           : DateTime.now().add(const Duration(days: 365)),
       costPerKg: (map['costPerKg'] as num?)?.toDouble() ?? 0.0,
-      status: map['status'] ?? 'ACTIVE',
+      status: map['status']?.toString() ?? 'ACTIVE',
     );
   }
 }
