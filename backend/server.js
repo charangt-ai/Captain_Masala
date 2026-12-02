@@ -32,6 +32,7 @@ const materialIssueRoutes = require('./routes/materialIssues');
 const qualityControlRoutes = require('./routes/qualityControl');
 const finishedGoodsRoutes = require('./routes/finishedGoods');
 const batchCostingRoutes = require('./routes/batchCosting');
+const reportsRoutes = require('./routes/reports');
 const { setupCronJobs } = require('./cron/scheduler');
 
 // Mount routers
@@ -51,12 +52,13 @@ app.use('/api/material-issues', materialIssueRoutes);
 app.use('/api/quality-control', qualityControlRoutes);
 app.use('/api/finished-goods', finishedGoodsRoutes);
 app.use('/api/batch-costing', batchCostingRoutes);
+app.use('/api/reports', reportsRoutes);
 
 // Initialize Cron Jobs
 setupCronJobs();
 
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', version: '2026.12.02.1', timestamp: new Date().toISOString() });
+  res.status(200).json({ status: 'ok', version: '2026.12.02.2', timestamp: new Date().toISOString() });
 });
 
 app.get('/', (req, res) => {

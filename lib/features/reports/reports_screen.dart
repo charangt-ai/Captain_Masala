@@ -14,6 +14,7 @@ import '../../core/models/app_user.dart';
 import 'inventory_deduction_report.dart';
 import 'sales_report_pdf_generator.dart';
 import 'sales_profit_screen.dart';
+import 'super_admin_reports_hub.dart';
 
 class ReportsScreen extends StatefulWidget {
   final bool isEmbedded;
@@ -308,6 +309,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (Permissions.isSuperAdmin(db.currentUserProfile?.role)) ...[
+                const SuperAdminReportsHub(isEmbedded: true),
+                const SizedBox(height: 28),
+              ],
               const Text(
                 'Data Export',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 24, color: AppColors.textDark),

@@ -19,6 +19,7 @@ import '../admin/manufacturing_process_screen.dart';
 import '../stock/inventory_dashboard_screen.dart';
 import '../stock/raw_material_stock_screen.dart';
 import '../stock/manufacturing_screen.dart';
+import '../reports/super_admin_reports_hub.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({Key? key}) : super(key: key);
@@ -388,6 +389,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                if (Permissions.isSuperAdmin(db.currentUserProfile?.role))
+                  _buildActionButton(context, Icons.analytics_outlined, 'Sales Reports', () {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SuperAdminReportsHub()));
+                  }),
                 if (Permissions.isAdmin(db.currentUserProfile?.role))
                   _buildActionButton(context, Icons.factory, 'Inventory & Production', () {
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InventoryDashboardScreen()));

@@ -51,6 +51,7 @@ class Sale {
   final double discount;
   final double finalAmount;
   final String paymentStatus; // 'Paid', 'Unpaid', 'Prepaid'
+  final String paymentMethod; // 'Cash', 'UPI/GPay', 'Bank', 'Credit'
   final double prepaidAmount;
   final String deliveryStatus; // 'Delivered', 'Not Delivered'
   final DateTime dateTime;
@@ -74,6 +75,7 @@ class Sale {
     required this.discount,
     required this.finalAmount,
     required this.paymentStatus,
+    this.paymentMethod = 'Cash',
     this.prepaidAmount = 0.0,
     this.deliveryStatus = 'Delivered',
     required this.dateTime,
@@ -97,6 +99,7 @@ class Sale {
     double? discount,
     double? finalAmount,
     String? paymentStatus,
+    String? paymentMethod,
     double? prepaidAmount,
     String? deliveryStatus,
     DateTime? dateTime,
@@ -119,6 +122,7 @@ class Sale {
       discount: discount ?? this.discount,
       finalAmount: finalAmount ?? this.finalAmount,
       paymentStatus: paymentStatus ?? this.paymentStatus,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
       prepaidAmount: prepaidAmount ?? this.prepaidAmount,
       deliveryStatus: deliveryStatus ?? this.deliveryStatus,
       dateTime: dateTime ?? this.dateTime,
@@ -144,6 +148,7 @@ class Sale {
       'discount': discount,
       'finalAmount': finalAmount,
       'paymentStatus': paymentStatus,
+      'paymentMethod': paymentMethod,
       'prepaidAmount': prepaidAmount,
       'deliveryStatus': deliveryStatus,
       'dateTime': dateTime.toIso8601String(),
@@ -169,6 +174,7 @@ class Sale {
       discount: (map['discount'] as num).toDouble(),
       finalAmount: (map['finalAmount'] as num).toDouble(),
       paymentStatus: map['paymentStatus'],
+      paymentMethod: map['paymentMethod'] ?? 'Cash',
       prepaidAmount: map['prepaidAmount'] != null ? (map['prepaidAmount'] as num).toDouble() : 0.0,
       deliveryStatus: map['deliveryStatus'] ?? 'Delivered',
       dateTime: DateTime.parse(map['dateTime']),

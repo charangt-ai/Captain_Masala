@@ -1,0 +1,548 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:share_plus/share_plus.dart';
+import '../../../core/theme.dart';
+
+class ReportFormatters {
+  static final NumberFormat inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+  static final NumberFormat inrPrecise = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
+  static final DateFormat shortDate = DateFormat('dd MMM yyyy');
+  static final DateFormat dateTime = DateFormat('dd MMM yyyy, hh:mm a');
+  static final DateFormat apiDate = DateFormat('yyyy-MM-dd');
+
+  static double asDouble(dynamic v) => (v is num) ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0.0;
+  static int asInt(dynamic v) => (v is num) ? v.toInt() : int.tryParse(v?.toString() ?? '') ?? 0;
+
+  static String formatDateStr(dynamic iso) {
+    if (iso == null) return '-';
+    final dt = DateTime.tryParse(iso.toString());
+    if (dt == null) return iso.toString();
+    return dateTime.format(dt.toLocal());
+  }
+
+  static String formatDayKey(String key) {
+    final dt = DateTime.tryParse(key);
+    if (dt == null) return key;
+    return DateFormat('EEE, dd MMM yyyy').format(dt);
+  }
+}
+
+class ReportDateFilterBar extends StatelessWidget {
+  final String selectedPreset;
+  final DateTime? startDate;
+  final DateTime? endDate;
+  final ValueChanged<String> onPresetChanged;
+  final VoidCallback onPickCustomRange;
+  final TextEditingController? searchController;
+  final String? searchHint;
+  final ValueChanged<String>? onSearchChanged;
+  final Widget? extraFilter;
+  final bool includeAllTime;
+
+  const ReportDateFilterBar({
+    super.key,
+    required this.selectedPreset,
+    required this.startDate,
+    required this.endDate,
+    required this.onPresetChanged,
+    required this.onPickCustomRange,
+    this.searchController,
+    this.searchHint,
+    this.onSearchChanged,
+    this.extraFilter,
+    this.includeAllTime = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final presets = <String>[
+      'Today',
+      'Yesterday',
+      'This Week',
+      'This Month',
+      if (includeAllTime) 'All Time',
+      'Custom',
+    ];
+
+    String rangeLabel = 'All Dates';
+    if (startDate != null && endDate != null) {
+      final s = ReportFormatters.shortDate.format(startDate!);
+      final e = ReportFormatters.shortDate.format(endDate!);
+      rangeLabel = s == e ? s : '$s - $e';
+    }
+
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: presets.map((p) {
+                final isSelected = selectedPreset == p;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(p, style: const TextStyle(fontSize: 12)),
+                    selected: isSelected,
+                    selectedColor: AppColors.primaryRed,
+                    backgroundColor: Colors.grey.shade100,
+                    labelStyle: TextStyle(
+                      color: isSelected ? Colors.white : Colors.black87,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (sel) {
+                      if (!sel) return;
+                      if (p == 'Custom') {
+                        onPickCustomRange();
+                      } else {
+                        onPresetChanged(p);
+                      }
+                    },
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: onPickCustomRange,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.date_range, size: 16, color: Colors.grey.shade700),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            rangeLabel,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (extraFilter != null) ...[
+                const SizedBox(width: 8),
+                extraFilter!,
+              ],
+            ],
+          ),
+          if (searchController != null) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: searchController,
+              onChanged: onSearchChanged,
+              decoration: InputDecoration(
+                hintText: searchHint ?? 'Search...',
+                prefixIcon: const Icon(Icons.search, size: 18),
+                isDense: true,
+                filled: true,
+                fillColor: Colors.grey.shade50,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class ReportKpiCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final String? subtext;
+  final IconData icon;
+  final Color color;
+
+  const ReportKpiCard({
+    super.key,
+    required this.label,
+    required this.value,
+    this.subtext,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (subtext != null && subtext!.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtext!,
+              style: TextStyle(fontSize: 10, color: Colors.grey.shade700),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class ReportStateView extends StatelessWidget {
+  final bool isLoading;
+  final String? error;
+  final bool isEmpty;
+  final String emptyMessage;
+  final VoidCallback onRetry;
+  final Widget child;
+
+  const ReportStateView({
+    super.key,
+    required this.isLoading,
+    required this.error,
+    required this.isEmpty,
+    required this.emptyMessage,
+    required this.onRetry,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 48, color: Colors.red.shade400),
+              const SizedBox(height: 12),
+              Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.analytics_outlined, size: 52, color: Colors.grey.shade400),
+              const SizedBox(height: 10),
+              Text(
+                emptyMessage,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return child;
+  }
+}
+
+class ReportBadge extends StatelessWidget {
+  final String text;
+  final Color color;
+
+  const ReportBadge({super.key, required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color),
+      ),
+    );
+  }
+}
+
+class ReportExportHelper {
+  static String _escapeCsv(dynamic val) {
+    final s = (val ?? '').toString().replaceAll('"', '""');
+    return '"$s"';
+  }
+
+  static Future<void> exportCsv(
+    BuildContext context, {
+    required String filename,
+    required String subject,
+    required List<String> headers,
+    required List<List<dynamic>> rows,
+  }) async {
+    try {
+      final buffer = StringBuffer();
+      buffer.writeln(headers.map(_escapeCsv).join(','));
+      for (final row in rows) {
+        buffer.writeln(row.map(_escapeCsv).join(','));
+      }
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/$filename');
+      await file.writeAsString(buffer.toString());
+      if (!context.mounted) return;
+      final box = context.findRenderObject() as RenderBox?;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: subject,
+        sharePositionOrigin: box != null ? box.localToGlobal(Offset.zero) & box.size : null,
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('CSV export failed: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  static Future<void> exportPdf(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required List<MapEntry<String, String>> summaryItems,
+    required List<String> headers,
+    required List<List<String>> rows,
+    required String filename,
+  }) async {
+    try {
+      final pdf = pw.Document();
+      final primaryRed = PdfColor.fromHex('#C8102E');
+
+      pdf.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(24),
+          header: (ctx) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text('CAPTAIN MASALA', style: pw.TextStyle(color: primaryRed, fontSize: 18, fontWeight: pw.FontWeight.bold)),
+                      pw.Text(title.toUpperCase(), style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+                    ],
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Text(subtitle, style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                      pw.Text('Generated: ${DateFormat('dd MMM yyyy, HH:mm').format(DateTime.now())}',
+                          style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                    ],
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 6),
+              pw.Divider(color: primaryRed, thickness: 1.5),
+            ],
+          ),
+          build: (ctx) => [
+            if (summaryItems.isNotEmpty) ...[
+              pw.Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: summaryItems.map((e) {
+                  return pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.grey100,
+                      borderRadius: pw.BorderRadius.circular(6),
+                      border: pw.Border.all(color: PdfColors.grey300),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(e.key, style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+                        pw.Text(e.value, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+              pw.SizedBox(height: 14),
+            ],
+            if (rows.isEmpty)
+              pw.Text('No records available for the selected filters.')
+            else
+              pw.TableHelper.fromTextArray(
+                headers: headers,
+                data: rows,
+                headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8),
+                headerDecoration: pw.BoxDecoration(color: primaryRed),
+                cellStyle: const pw.TextStyle(fontSize: 8),
+                cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                oddRowDecoration: const pw.BoxDecoration(color: PdfColors.grey50),
+              ),
+          ],
+        ),
+      );
+
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/$filename');
+      await file.writeAsBytes(await pdf.save());
+      if (!context.mounted) return;
+      final box = context.findRenderObject() as RenderBox?;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: 'Captain Masala - $title',
+        sharePositionOrigin: box != null ? box.localToGlobal(Offset.zero) & box.size : null,
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('PDF export failed: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+}
+
+/// Shared date range state helper for report screens
+mixin ReportDateMixin<T extends StatefulWidget> on State<T> {
+  String selectedPreset = 'This Month';
+  DateTime? startDate;
+  DateTime? endDate;
+
+  void initDatePreset(String preset) {
+    selectedPreset = preset;
+    applyDatePreset(preset, triggerLoad: false);
+  }
+
+  void applyDatePreset(String preset, {bool triggerLoad = true}) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    selectedPreset = preset;
+
+    switch (preset) {
+      case 'Today':
+        startDate = today;
+        endDate = today;
+        break;
+      case 'Yesterday':
+        final yest = today.subtract(const Duration(days: 1));
+        startDate = yest;
+        endDate = yest;
+        break;
+      case 'This Week':
+        startDate = today.subtract(Duration(days: today.weekday - 1));
+        endDate = today;
+        break;
+      case 'This Month':
+        startDate = DateTime(today.year, today.month, 1);
+        endDate = today;
+        break;
+      case 'All Time':
+      default:
+        startDate = null;
+        endDate = null;
+        break;
+    }
+    if (triggerLoad && mounted) {
+      setState(() {});
+      loadReport();
+    }
+  }
+
+  Future<void> pickCustomDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+      initialDateRange: (startDate != null && endDate != null)
+          ? DateTimeRange(start: startDate!, end: endDate!)
+          : DateTimeRange(
+              start: DateTime.now().subtract(const Duration(days: 7)),
+              end: DateTime.now(),
+            ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        selectedPreset = 'Custom';
+        startDate = picked.start;
+        endDate = picked.end;
+      });
+      loadReport();
+    }
+  }
+
+  String get currentDateRangeLabel {
+    if (startDate == null || endDate == null) return 'All Time';
+    final s = ReportFormatters.shortDate.format(startDate!);
+    final e = ReportFormatters.shortDate.format(endDate!);
+    return s == e ? s : '$s - $e';
+  }
+
+  Future<void> loadReport();
+}

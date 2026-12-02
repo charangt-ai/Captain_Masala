@@ -23,6 +23,7 @@ const saleSchema = new mongoose.Schema({
   discount: { type: Number, required: true },
   finalAmount: { type: Number, required: true },
   paymentStatus: { type: String, required: true },
+  paymentMethod: { type: String, default: 'Cash' }, // Cash, UPI/GPay, Bank, Credit, Mixed
   prepaidAmount: { type: Number, default: 0.0 },
   deliveryStatus: { type: String, default: 'Delivered' },
   dateTime: { type: Date, required: true },

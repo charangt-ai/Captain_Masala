@@ -12,6 +12,8 @@ const productSchema = new mongoose.Schema({
   isEnabled: { type: Boolean, default: true },
   categoryId: { type: String, default: '' },
   masterProductId: { type: String, default: '' },
+  gstRate: { type: Number, default: 5.0 },
+  hsnCode: { type: String, default: '0910' },
 }, { timestamps: true });
 
 productSchema.set('toJSON', {

@@ -10,6 +10,8 @@ class Product {
   bool isEnabled;
   final String categoryId;
   String masterProductId;
+  final double gstRate;
+  final String hsnCode;
 
   Product({
     required this.id,
@@ -23,6 +25,8 @@ class Product {
     this.isEnabled = true,
     this.categoryId = '',
     this.masterProductId = '',
+    this.gstRate = 5.0,
+    this.hsnCode = '0910',
   });
 
   Product copyWith({
@@ -37,6 +41,8 @@ class Product {
     bool? isEnabled,
     String? categoryId,
     String? masterProductId,
+    double? gstRate,
+    String? hsnCode,
   }) {
     return Product(
       id: id ?? this.id,
@@ -50,6 +56,8 @@ class Product {
       isEnabled: isEnabled ?? this.isEnabled,
       categoryId: categoryId ?? this.categoryId,
       masterProductId: masterProductId ?? this.masterProductId,
+      gstRate: gstRate ?? this.gstRate,
+      hsnCode: hsnCode ?? this.hsnCode,
     );
   }
 
@@ -66,6 +74,8 @@ class Product {
       'isEnabled': isEnabled ? 1 : 0,
       'categoryId': categoryId,
       'masterProductId': masterProductId,
+      'gstRate': gstRate,
+      'hsnCode': hsnCode,
     };
   }
 
@@ -82,6 +92,8 @@ class Product {
       isEnabled: map['isEnabled'] == 1 || map['isEnabled'] == true,
       categoryId: map['categoryId'] ?? '',
       masterProductId: map['masterProductId'] ?? '',
+      gstRate: (map['gstRate'] as num?)?.toDouble() ?? 5.0,
+      hsnCode: map['hsnCode']?.toString() ?? '0910',
     );
   }
 }

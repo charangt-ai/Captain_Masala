@@ -23,6 +23,7 @@ class _SalesEntryScreenState extends State<SalesEntryScreen> {
   final List<Map<String, dynamic>> _selectedItems = [];
   double _discount = 0.0;
   String _paymentStatus = 'Paid';
+  String _paymentMethod = 'Cash';
   String _deliveryStatus = 'Delivered';
   double _prepaidAmount = 0.0;
 
@@ -48,6 +49,7 @@ class _SalesEntryScreenState extends State<SalesEntryScreen> {
       }
       _discount = widget.editSale!.discount;
       _paymentStatus = widget.editSale!.paymentStatus;
+      _paymentMethod = widget.editSale!.paymentMethod;
       _deliveryStatus = widget.editSale!.deliveryStatus;
       _prepaidAmount = widget.editSale!.prepaidAmount;
 
@@ -168,6 +170,7 @@ class _SalesEntryScreenState extends State<SalesEntryScreen> {
       discount: _discount,
       finalAmount: _calculateTotal(),
       paymentStatus: _paymentStatus,
+      paymentMethod: _paymentStatus == 'Pending' ? 'Credit' : _paymentMethod,
       prepaidAmount: _paymentStatus == 'Prepaid' ? _prepaidAmount : 0.0,
       deliveryStatus: _deliveryStatus,
       dateTime: widget.editSale?.dateTime ?? DateTime.now(),
@@ -491,6 +494,22 @@ class _SalesEntryScreenState extends State<SalesEntryScreen> {
                         ),
                       ],
                     ),
+                    if (_paymentStatus != 'Pending') ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: const ['Cash', 'UPI/GPay', 'Bank'].contains(_paymentMethod) ? _paymentMethod : 'Cash',
+                        decoration: const InputDecoration(
+                          labelText: 'Payment Mode',
+                          prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'Cash', child: Text('Cash')),
+                          DropdownMenuItem(value: 'UPI/GPay', child: Text('UPI / GPay')),
+                          DropdownMenuItem(value: 'Bank', child: Text('Bank Transfer')),
+                        ],
+                        onChanged: (val) => setState(() => _paymentMethod = val ?? 'Cash'),
+                      ),
+                    ],
                   ],
                 ),
               ),

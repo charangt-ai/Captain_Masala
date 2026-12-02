@@ -235,6 +235,8 @@ class DatabaseService extends ChangeNotifier {
         isEnabled: json['isEnabled'] ?? true,
         categoryId: json['categoryId'] ?? '',
         masterProductId: json['masterProductId'] ?? '',
+        gstRate: (json['gstRate'] as num?)?.toDouble() ?? 5.0,
+        hsnCode: json['hsnCode']?.toString() ?? '0910',
       )).toList();
       notifyListeners();
     }
@@ -368,6 +370,7 @@ class DatabaseService extends ChangeNotifier {
           discount: (json['discount'] ?? 0).toDouble(),
           finalAmount: (json['finalAmount'] ?? 0).toDouble(),
           paymentStatus: json['paymentStatus'],
+          paymentMethod: json['paymentMethod'] ?? 'Cash',
           prepaidAmount: (json['prepaidAmount'] ?? 0).toDouble(),
           deliveryStatus: json['deliveryStatus'] ?? 'Delivered',
           dateTime: _parseDate(json['dateTime']) ?? DateTime.now(),
@@ -1507,6 +1510,49 @@ class DatabaseService extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error creating batch costing: $e');
       return false;
+    }
+  }
+
+  // --- Super Admin Business Intelligence Reports ---
+
+  Future<Map<String, dynamic>> fetchSuperAdminReport(
+    String reportPath, {
+    DateTime? startDate,
+    DateTime? endDate,
+    Map<String, String>? extraParams,
+  }) async {
+    try {
+      final params = <String, String>{};
+      if (startDate != null) {
+        params['startDate'] = '${startDate.year.toString().padLeft(4, '0')}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}';
+      }
+      if (endDate != null) {
+        params['endDate'] = '${endDate.year.toString().padLeft(4, '0')}-${endDate.month.toString().padLeft(2, '0')}-${endDate.day.toString().padLeft(2, '0')}';
+      }
+      if (extraParams != null) {
+        extraParams.forEach((k, v) {
+          if (v.isNotEmpty) params[k] = v;
+        });
+      }
+
+      final uri = Uri.parse('${ApiConfig.baseUrl}/reports/$reportPath').replace(queryParameters: params);
+      final res = await http.get(uri, headers: await _getHeaders()).timeout(const Duration(seconds: 25));
+
+      final decoded = json.decode(res.body);
+      if (res.statusCode == 200 && decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      return {
+        'success': false,
+        'statusCode': res.statusCode,
+        'message': (decoded is Map ? decoded['message'] : null) ?? 'Failed to load report (${res.statusCode})',
+      };
+    } catch (e) {
+      debugPrint('Error fetching report $reportPath: $e');
+      return {
+        'success': false,
+        'message': 'Network error: $e',
+      };
     }
   }
 }
