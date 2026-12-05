@@ -1862,7 +1862,7 @@ class _ManufacturingProcessScreenState extends State<ManufacturingProcessScreen>
                         borderRadius: BorderRadius.circular(12)
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(20.0),
+                        padding: const EdgeInsets.all(14.0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -1871,8 +1871,13 @@ class _ManufacturingProcessScreenState extends State<ManufacturingProcessScreen>
                           children: [
                             Icon(Icons.summarize, color: Colors.purple.shade700),
                             const SizedBox(width: 8),
-                            Text('Manufacturing Summary', 
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.purple.shade800)
+                            Flexible(
+                              child: Text(
+                                'Manufacturing Summary',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Colors.purple.shade800),
+                              ),
                             ),
                           ],
                         ),
@@ -1949,14 +1954,23 @@ class _ManufacturingProcessScreenState extends State<ManufacturingProcessScreen>
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 15)),
-          Text(value, style: TextStyle(
-            fontSize: 15, 
-            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-            color: color ?? Colors.black87
-          )),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 14),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              color: color ?? Colors.black87,
+            ),
+          ),
         ],
       ),
     );

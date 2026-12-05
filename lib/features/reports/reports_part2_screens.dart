@@ -467,12 +467,60 @@ class _SalesOrderReportScreenState extends State<SalesOrderReportScreen> with Si
       _isLoading = false;
       if (res['success'] == true) {
         _summary = Map<String, dynamic>.from(res['summary'] ?? {});
-        _employeeSummary = List<dynamic>.from(res['employeeSummary'] ?? []);
         _orders = List<dynamic>.from(res['data'] ?? []);
+        final serverEmpSummary = List<dynamic>.from(res['employeeSummary'] ?? []);
+        _employeeSummary = serverEmpSummary.isNotEmpty
+            ? serverEmpSummary
+            : _buildEmployeeSummaryFallback(_orders);
       } else {
         _error = res['message']?.toString() ?? 'Failed to load Sales Order Report';
       }
     });
+  }
+
+  List<Map<String, dynamic>> _buildEmployeeSummaryFallback(List<dynamic> orders) {
+    final map = <String, Map<String, dynamic>>{};
+    for (final raw in orders) {
+      final o = raw as Map<String, dynamic>;
+      final seller = (o['sellerName'] ?? 'Unknown').toString();
+      final entry = map.putIfAbsent(seller, () => {
+            'sellerName': seller,
+            'totalOrders': 0,
+            'deliveredCount': 0,
+            'pendingCount': 0,
+            'outForDeliveryCount': 0,
+            'cancelledCount': 0,
+            'totalAmount': 0.0,
+            'gstAmount': 0.0,
+          });
+      entry['totalOrders'] = (entry['totalOrders'] as int) + 1;
+      final isCancelled = o['status'] == 'Cancelled';
+      if (isCancelled) {
+        entry['cancelledCount'] = (entry['cancelledCount'] as int) + 1;
+      } else {
+        final amt = ReportFormatters.asDouble(o['finalAmount']);
+        entry['totalAmount'] = (entry['totalAmount'] as double) + amt;
+        entry['gstAmount'] = (entry['gstAmount'] as double) + (amt - (amt / 1.05));
+        final deliv = (o['deliveryStatus'] ?? 'Delivered').toString();
+        if (deliv == 'Delivered') {
+          entry['deliveredCount'] = (entry['deliveredCount'] as int) + 1;
+        } else if (deliv == 'Out for Delivery') {
+          entry['outForDeliveryCount'] = (entry['outForDeliveryCount'] as int) + 1;
+        } else {
+          entry['pendingCount'] = (entry['pendingCount'] as int) + 1;
+        }
+      }
+    }
+    final list = map.values.map((e) {
+      final active = (e['totalOrders'] as int) - (e['cancelledCount'] as int);
+      final total = e['totalAmount'] as double;
+      return {
+        ...e,
+        'avgOrderValue': active > 0 ? total / active : 0.0,
+      };
+    }).toList();
+    list.sort((a, b) => (b['totalAmount'] as double).compareTo(a['totalAmount'] as double));
+    return list;
   }
 
   List<dynamic> get _filteredOrders {

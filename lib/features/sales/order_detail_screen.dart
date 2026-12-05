@@ -8,6 +8,7 @@ import '../../core/models/sale.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
 import '../../core/permissions.dart';
+import '../../core/utils/file_export_helper.dart';
 import 'invoice_generator.dart';
 import 'sales_entry_screen.dart';
 
@@ -370,15 +371,20 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                            customer = db.customers.firstWhere((c) => c.id == sale.customerId);
                         } catch (e) {}
                         
-                        final file = await InvoiceGenerator.generateInvoice(
+                        final pdfBytes = await InvoiceGenerator.generateInvoiceBytes(
                           sale,
                           customerPhone: customer?.mobileNumber ?? sale.phone,
                           customerAddress: customer != null ? '${customer.address}, ${customer.city} - ${customer.district}' : '',
                           showDeliveryStatus: db.currentUserProfile?.role != 'pending',
                         );
                         if (context.mounted) {
-                          final xFile = XFile(file.path, mimeType: 'application/pdf');
-                          await Share.shareXFiles([xFile], subject: 'Invoice ${sale.invoiceNumber}');
+                          await FileExportHelper.shareOrDownloadBytes(
+                            context,
+                            bytes: pdfBytes,
+                            filename: 'invoice_${sale.invoiceNumber}.pdf',
+                            mimeType: 'application/pdf',
+                            subject: 'Invoice ${sale.invoiceNumber}',
+                          );
                         }
                       } catch (e) {
                         if (context.mounted) {
@@ -404,17 +410,19 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                            customer = db.customers.firstWhere((c) => c.id == sale.customerId);
                         } catch (e) {}
                         
-                        final file = await InvoiceGenerator.generateInvoice(
+                        final pdfBytes = await InvoiceGenerator.generateInvoiceBytes(
                           sale,
                           customerPhone: customer?.mobileNumber ?? sale.phone,
                           customerAddress: customer != null ? '${customer.address}, ${customer.city} - ${customer.district}' : '',
                           showDeliveryStatus: db.currentUserProfile?.role != 'pending',
                         );
                         if (context.mounted) {
-                          final xFile = XFile(file.path, mimeType: 'application/pdf');
-                          await Share.shareXFiles(
-                            [xFile],
-                            text: 'Invoice ${sale.invoiceNumber} from Captain Masala and Spices',
+                          await FileExportHelper.shareOrDownloadBytes(
+                            context,
+                            bytes: pdfBytes,
+                            filename: 'invoice_${sale.invoiceNumber}.pdf',
+                            mimeType: 'application/pdf',
+                            subject: 'Invoice ${sale.invoiceNumber} from Captain Masala and Spices',
                           );
                         }
                       } catch (e) {

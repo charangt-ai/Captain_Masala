@@ -1,11 +1,11 @@
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:share_plus/share_plus.dart';
 import '../../../core/theme.dart';
+import '../../../core/utils/file_export_helper.dart';
 
 class ReportFormatters {
   static final NumberFormat inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
@@ -510,6 +510,22 @@ class ReportGrandTotalBar extends StatelessWidget {
 }
 
 class ReportExportHelper {
+  static pw.ThemeData? _cachedPdfTheme;
+
+  /// Loads Unicode-capable Roboto fonts so symbols like ₹ render cleanly in PDFs.
+  static Future<pw.ThemeData> loadPdfTheme() async {
+    if (_cachedPdfTheme != null) return _cachedPdfTheme!;
+    final regularData = await rootBundle.load('assets/fonts/roboto-regular.ttf');
+    final boldData = await rootBundle.load('assets/fonts/roboto-bold.ttf');
+    final regularFont = pw.Font.ttf(regularData);
+    final boldFont = pw.Font.ttf(boldData);
+    _cachedPdfTheme = pw.ThemeData.withFont(
+      base: regularFont,
+      bold: boldFont,
+    );
+    return _cachedPdfTheme!;
+  }
+
   static String _escapeCsv(dynamic val) {
     final s = (val ?? '').toString().replaceAll('"', '""');
     return '"$s"';
@@ -528,15 +544,12 @@ class ReportExportHelper {
       for (final row in rows) {
         buffer.writeln(row.map(_escapeCsv).join(','));
       }
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/$filename');
-      await file.writeAsString(buffer.toString());
-      if (!context.mounted) return;
-      final box = context.findRenderObject() as RenderBox?;
-      await Share.shareXFiles(
-        [XFile(file.path)],
+      await FileExportHelper.shareOrDownloadText(
+        context,
+        content: buffer.toString(),
+        filename: filename,
+        mimeType: 'text/csv',
         subject: subject,
-        sharePositionOrigin: box != null ? box.localToGlobal(Offset.zero) & box.size : null,
       );
     } catch (e) {
       if (context.mounted) {
@@ -557,12 +570,14 @@ class ReportExportHelper {
     required String filename,
   }) async {
     try {
-      final pdf = pw.Document();
+      final pdfTheme = await loadPdfTheme();
+      final pdf = pw.Document(theme: pdfTheme);
       final primaryRed = PdfColor.fromHex('#C8102E');
+      final isWide = headers.length >= 7;
 
       pdf.addPage(
         pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
+          pageFormat: isWide ? PdfPageFormat.a4.landscape : PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(24),
           header: (ctx) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -622,25 +637,25 @@ class ReportExportHelper {
               pw.TableHelper.fromTextArray(
                 headers: headers,
                 data: rows,
-                headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8),
+                tableWidth: pw.TableWidth.max,
+                headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: isWide ? 7.5 : 8),
                 headerDecoration: pw.BoxDecoration(color: primaryRed),
-                cellStyle: const pw.TextStyle(fontSize: 8),
-                cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                cellStyle: pw.TextStyle(fontSize: isWide ? 7.5 : 8),
+                cellPadding: pw.EdgeInsets.symmetric(horizontal: isWide ? 4 : 5, vertical: 4),
                 oddRowDecoration: const pw.BoxDecoration(color: PdfColors.grey50),
               ),
           ],
         ),
       );
 
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/$filename');
-      await file.writeAsBytes(await pdf.save());
+      final pdfBytes = Uint8List.fromList(await pdf.save());
       if (!context.mounted) return;
-      final box = context.findRenderObject() as RenderBox?;
-      await Share.shareXFiles(
-        [XFile(file.path)],
+      await FileExportHelper.shareOrDownloadBytes(
+        context,
+        bytes: pdfBytes,
+        filename: filename,
+        mimeType: 'application/pdf',
         subject: 'Captain Masala - $title',
-        sharePositionOrigin: box != null ? box.localToGlobal(Offset.zero) & box.size : null,
       );
     } catch (e) {
       if (context.mounted) {

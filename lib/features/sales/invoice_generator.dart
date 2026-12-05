@@ -1,13 +1,12 @@
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:intl/intl.dart';
 import '../../core/models/sale.dart';
 
 class InvoiceGenerator {
-  static Future<File> generateInvoice(Sale sale, {String customerPhone = '', String customerAddress = '', bool showDeliveryStatus = false}) async {
+  static Future<Uint8List> generateInvoiceBytes(Sale sale, {String customerPhone = '', String customerAddress = '', bool showDeliveryStatus = false}) async {
     final pdf = pw.Document();
     final billedShopName = sale.shopName.isNotEmpty ? sale.shopName : sale.customerName;
 
@@ -307,11 +306,7 @@ class InvoiceGenerator {
       ),
     );
 
-    // Save PDF to file
-    final output = await getTemporaryDirectory();
-    final file = File('${output.path}/invoice_${sale.invoiceNumber}.pdf');
-    await file.writeAsBytes(await pdf.save());
-    return file;
+    return Uint8List.fromList(await pdf.save());
   }
 
   static pw.Widget _buildHeaderCell(String text, {bool alignRight = false}) {

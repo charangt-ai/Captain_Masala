@@ -1,9 +1,6 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../core/services/database_service.dart';
@@ -11,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/permissions.dart';
 import '../../core/models/sale.dart';
 import '../../core/models/app_user.dart';
+import '../../core/utils/file_export_helper.dart';
 import 'inventory_deduction_report.dart';
 import 'sales_report_pdf_generator.dart';
 import 'sales_profit_screen.dart';
@@ -156,7 +154,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return;
       }
 
-      String path;
+      final safePeriod = period.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_');
       if (format == 'pdf') {
         double totalRevenue = 0;
         double pendingAmount = 0;
@@ -169,13 +167,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
           }
         }
 
-        final file = await SalesReportPdfGenerator.generateReport(
+        final pdfBytes = await SalesReportPdfGenerator.generateReportBytes(
           period,
           filteredSales,
           totalRevenue,
           pendingAmount,
         );
-        path = file.path;
+        if (mounted) {
+          await FileExportHelper.shareOrDownloadBytes(
+            context,
+            bytes: pdfBytes,
+            filename: 'captain_masala_${safePeriod}_report.pdf',
+            mimeType: 'application/pdf',
+            subject: 'Captain Masala $period Report',
+          );
+        }
       } else {
         final buffer = StringBuffer();
         buffer.writeln('Date,Bill No,Seller,Shop Name,Product Name,Quantity,Payment Status,Amount (Rs)');
@@ -188,20 +194,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
             buffer.writeln('$dateStr,"${sale.invoiceNumber}","$sellerDisplay","$shopName","${item.productName}","$formattedQty",${sale.paymentStatus},${item.totalAmount}');
           }
         }
-        final directory = await getTemporaryDirectory();
-        final safePeriod = period.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_');
-        path = '${directory.path}/captain_masala_${safePeriod}_report.csv';
-        final file = File(path);
-        await file.writeAsString(buffer.toString());
-      }
-
-      if (mounted) {
-        final box = context.findRenderObject() as RenderBox?;
-        await Share.shareXFiles(
-          [XFile(path)],
-          subject: 'Captain Masala $period Report',
-          sharePositionOrigin: box!.localToGlobal(Offset.zero) & box.size,
-        );
+        if (mounted) {
+          await FileExportHelper.shareOrDownloadText(
+            context,
+            content: buffer.toString(),
+            filename: 'captain_masala_${safePeriod}_report.csv',
+            mimeType: 'text/csv',
+            subject: 'Captain Masala $period Report',
+          );
+        }
       }
     } catch (e) {
       if (mounted) {

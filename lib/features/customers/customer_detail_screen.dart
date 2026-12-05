@@ -1,15 +1,15 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'dart:io';
 import '../../core/models/customer.dart';
 import '../../core/models/sale.dart';
 import '../../core/permissions.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/utils/file_export_helper.dart';
 import 'customer_form_dialog.dart';
-import 'package:share_plus/share_plus.dart';
 import '../sales/invoice_generator.dart';
 
 class CustomerDetailScreen extends StatelessWidget {
@@ -145,14 +145,15 @@ class CustomerDetailScreen extends StatelessWidget {
                                     children: [
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(16),
-                                        child: currentCustomer.shopImageUrl.startsWith('http')
-                                            ? Image.network(
-                                                currentCustomer.shopImageUrl,
+                                        child: currentCustomer.shopImageUrl.startsWith('data:image')
+                                            ? Image.memory(
+                                                base64Decode(currentCustomer.shopImageUrl.split(',').last),
                                                 fit: BoxFit.contain,
                                               )
-                                            : Image.file(
-                                                File(currentCustomer.shopImageUrl),
+                                            : Image.network(
+                                                currentCustomer.shopImageUrl,
                                                 fit: BoxFit.contain,
+                                                errorBuilder: (_, __, ___) => const Icon(Icons.store, size: 72, color: Colors.white),
                                               ),
                                       ),
                                       Positioned(
@@ -171,9 +172,9 @@ class CustomerDetailScreen extends StatelessWidget {
                             },
                             child: ClipRRect(
                               borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
-                              child: currentCustomer.shopImageUrl.startsWith('http')
-                                  ? Image.network(
-                                      currentCustomer.shopImageUrl,
+                              child: currentCustomer.shopImageUrl.startsWith('data:image')
+                                  ? Image.memory(
+                                      base64Decode(currentCustomer.shopImageUrl.split(',').last),
                                       fit: BoxFit.cover,
                                       width: double.infinity,
                                       height: 180,
@@ -190,8 +191,8 @@ class CustomerDetailScreen extends StatelessWidget {
                                         );
                                       },
                                     )
-                                  : Image.file(
-                                      File(currentCustomer.shopImageUrl),
+                                  : Image.network(
+                                      currentCustomer.shopImageUrl,
                                       fit: BoxFit.cover,
                                       width: double.infinity,
                                       height: 180,
@@ -467,18 +468,19 @@ class CustomerDetailScreen extends StatelessWidget {
                                               : () async {
                                                   setState(() => isGenerating = true);
                                                   try {
-                                                    final file = await InvoiceGenerator.generateInvoice(
+                                                    final bytes = await InvoiceGenerator.generateInvoiceBytes(
                                                       sale,
                                                       customerPhone: currentCustomer.mobileNumber,
                                                       customerAddress: '${currentCustomer.address}, ${currentCustomer.city} - ${currentCustomer.district}',
                                                       showDeliveryStatus: Permissions.isDeliveryOnly(db.currentUserProfile?.role),
                                                     );
                                                     if (dialogCtx.mounted) {
-                                                      final xFile = XFile(file.path, mimeType: 'application/pdf');
-                                                      await Share.shareXFiles(
-                                                        [xFile],
+                                                      await FileExportHelper.shareOrDownloadBytes(
+                                                        dialogCtx,
+                                                        bytes: bytes,
+                                                        filename: 'Invoice_${sale.invoiceNumber}.pdf',
+                                                        mimeType: 'application/pdf',
                                                         subject: 'Invoice ${sale.invoiceNumber}',
-                                                        text: 'Hello ${currentCustomer.shopName}, here is your invoice ${sale.invoiceNumber} from Captain Masala.',
                                                       );
                                                     }
                                                   } catch (e) {

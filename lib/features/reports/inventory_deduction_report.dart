@@ -1,15 +1,15 @@
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
 import '../../core/permissions.dart';
 import '../../core/models/master_product.dart';
+import '../../core/utils/file_export_helper.dart';
+import 'widgets/report_shared_widgets.dart';
 
 class VariantDeduction {
   final String packSize;
@@ -134,7 +134,8 @@ class _InventoryDeductionReportScreenState extends State<InventoryDeductionRepor
   Future<void> _exportToPdf(List<MasterProductDeduction> deductions) async {
     setState(() => _isGenerating = true);
     try {
-      final pdf = pw.Document();
+      final pdfTheme = await ReportExportHelper.loadPdfTheme();
+      final pdf = pw.Document(theme: pdfTheme);
       final now = DateTime.now();
       
       double grandTotalKg = deductions.fold(0.0, (sum, d) => sum + d.totalKg);
@@ -254,17 +255,14 @@ class _InventoryDeductionReportScreenState extends State<InventoryDeductionRepor
         ),
       );
 
-      final directory = await getTemporaryDirectory();
-      final path = '${directory.path}/captain_masala_inventory_${_selectedPeriod.toLowerCase()}.pdf';
-      final file = File(path);
-      await file.writeAsBytes(await pdf.save());
-
+      final bytes = Uint8List.fromList(await pdf.save());
       if (mounted) {
-        final box = context.findRenderObject() as RenderBox?;
-        await Share.shareXFiles(
-          [XFile(path)],
+        await FileExportHelper.shareOrDownloadBytes(
+          context,
+          bytes: bytes,
+          filename: 'captain_masala_inventory_${_selectedPeriod.toLowerCase()}.pdf',
+          mimeType: 'application/pdf',
           subject: 'Captain Masala $_selectedPeriod Inventory Report',
-          sharePositionOrigin: box!.localToGlobal(Offset.zero) & box.size,
         );
       }
     } catch (e) {

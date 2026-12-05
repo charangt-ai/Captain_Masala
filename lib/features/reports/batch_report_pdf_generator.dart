@@ -1,11 +1,11 @@
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:flutter/material.dart' show debugPrint;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../core/models/manufacturing_batch.dart';
+import '../../core/utils/file_export_helper.dart';
+import 'widgets/report_shared_widgets.dart';
 
 class BatchReportPdfGenerator {
   static Future<void> generateAndSharePdf(
@@ -13,7 +13,8 @@ class BatchReportPdfGenerator {
     List<dynamic> allocations = const [],
     bool includeRawMaterials = true,
   }) async {
-    final pdf = pw.Document();
+    final pdfTheme = await ReportExportHelper.loadPdfTheme();
+    final pdf = pw.Document(theme: pdfTheme);
 
     // Theme colors
     final primaryOrange = PdfColor.fromHex('#E65100');
@@ -448,11 +449,14 @@ class BatchReportPdfGenerator {
     );
 
     try {
-      final output = await getTemporaryDirectory();
-      final file = File('${output.path}/manufacturing_report_${DateTime.now().millisecondsSinceEpoch}.pdf');
-      await file.writeAsBytes(await pdf.save());
-      
-      await Share.shareXFiles([XFile(file.path)], text: 'Manufacturing Batch Report - ${batch.targetProductName}');
+      final bytes = Uint8List.fromList(await pdf.save());
+      await FileExportHelper.shareOrDownloadBytes(
+        null,
+        bytes: bytes,
+        filename: 'manufacturing_report_${DateTime.now().millisecondsSinceEpoch}.pdf',
+        mimeType: 'application/pdf',
+        subject: 'Manufacturing Batch Report - ${batch.targetProductName}',
+      );
     } catch (e) {
       debugPrint('Error generating PDF: $e');
     }

@@ -32,8 +32,60 @@ const materialIssueRoutes = require('./routes/materialIssues');
 const qualityControlRoutes = require('./routes/qualityControl');
 const finishedGoodsRoutes = require('./routes/finishedGoods');
 const batchCostingRoutes = require('./routes/batchCosting');
+const { protect } = require('./middleware/auth');
 const reportsRoutes = require('./routes/reports');
 const { setupCronJobs } = require('./cron/scheduler');
+
+// Real-time SSE sync clients
+const syncClients = new Set();
+function broadcastSync(entity) {
+  const payload = `data: ${JSON.stringify({ entity, ts: Date.now() })}\n\n`;
+  for (const client of syncClients) {
+    try {
+      client.write(payload);
+    } catch (_) {
+      syncClients.delete(client);
+    }
+  }
+}
+
+// Broadcast successful mutations to all connected Mobile & Web clients
+app.use('/api', (req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !req.path.startsWith('/auth')) {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        const entity = req.path.split('/').filter(Boolean)[0] || 'all';
+        broadcastSync(entity);
+      }
+    });
+  }
+  next();
+});
+
+app.get('/api/sync/stream', protect, (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  res.write(`data: ${JSON.stringify({ entity: 'connected', ts: Date.now() })}\n\n`);
+  syncClients.add(res);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': heartbeat\n\n');
+    } catch (_) {
+      clearInterval(heartbeat);
+      syncClients.delete(res);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    syncClients.delete(res);
+  });
+});
 
 // Mount routers
 app.use('/api/auth', authRoutes);
@@ -58,7 +110,7 @@ app.use('/api/reports', reportsRoutes);
 setupCronJobs();
 
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', version: '2026.12.02.3', timestamp: new Date().toISOString() });
+  res.status(200).json({ status: 'ok', version: '2026.12.05.1', timestamp: new Date().toISOString() });
 });
 
 app.get('/', (req, res) => {

@@ -107,7 +107,7 @@ class ProductListScreen extends StatelessWidget {
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     if (!formKey.currentState!.validate()) return;
                     
                     final originalPrice = double.tryParse(originalPriceController.text) ?? 0.0;
@@ -126,14 +126,9 @@ class ProductListScreen extends StatelessWidget {
                         masterProductId: product.masterProductId,
                         categoryId: selectedCategory?.id ?? product.categoryId,
                       );
-                      db.updateProduct(updated);
+                      await db.updateProduct(updated);
                     } else {
-                      // Generate masterProductId for new standalone products
-                      String masterId = parentMaster?.id ?? '';
-                      if (masterId.isEmpty) {
-                        masterId = nameController.text.trim().toLowerCase().replaceAll(' ', '_');
-                      }
-
+                      final masterId = parentMaster?.id ?? '';
                       final newProd = Product(
                         id: DateTime.now().millisecondsSinceEpoch.toString(),
                         name: nameController.text.trim() + (parentMaster != null ? ' ${packSizeController.text.trim()}' : ''),
@@ -145,8 +140,12 @@ class ProductListScreen extends StatelessWidget {
                         masterProductId: masterId,
                         categoryId: selectedCategory?.id ?? '',
                       );
-                      db.addProduct(newProd);
+                      await db.addProduct(
+                        newProd,
+                        masterProductName: parentMaster == null ? nameController.text.trim() : null,
+                      );
                     }
+                    if (!context.mounted) return;
                     Navigator.of(ctx).pop();
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -505,17 +504,53 @@ class ProductListScreen extends StatelessWidget {
     final rupeeFormat = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
     final isSuperAdmin = Permissions.isSuperAdmin(db.currentUserProfile?.role);
 
-    // Filter out any ghost master products that have no variants
-    final validMasterProducts = db.masterProducts.where((m) {
-      return db.products.any((p) => p.masterProductId == m.id);
-    }).toList();
+    // Group all products under their MasterProduct (with prefix/fallback matching for any unlinked variants)
+    final masterById = <String, MasterProduct>{for (final m in db.masterProducts) m.id: m};
+    final variantsByMasterId = <String, List<Product>>{};
+    final extraMasters = <String, MasterProduct>{};
+    final sortedMastersByLen = [...db.masterProducts]..sort((a, b) => b.name.length.compareTo(a.name.length));
+
+    for (final p in db.products) {
+      String targetId = p.masterProductId;
+      if (!masterById.containsKey(targetId)) {
+        final pLower = p.name.trim().toLowerCase();
+        MasterProduct? prefixMatch;
+        for (final m in sortedMastersByLen) {
+          final mLower = m.name.trim().toLowerCase();
+          if (mLower.isNotEmpty && pLower.startsWith(mLower)) {
+            prefixMatch = m;
+            break;
+          }
+        }
+        if (prefixMatch != null) {
+          targetId = prefixMatch.id;
+        } else {
+          final fallbackId = targetId.isNotEmpty
+              ? targetId
+              : p.name.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+          targetId = fallbackId;
+          extraMasters.putIfAbsent(
+            fallbackId,
+            () => MasterProduct(id: fallbackId, name: p.name.trim().toUpperCase(), totalStockKg: 0.0),
+          );
+        }
+      }
+      variantsByMasterId.putIfAbsent(targetId, () => []).add(p);
+    }
+
+    final validMasterProducts = [
+      ...db.masterProducts.where((m) => (variantsByMasterId[m.id]?.isNotEmpty ?? false)),
+      ...extraMasters.values.where((m) => (variantsByMasterId[m.id]?.isNotEmpty ?? false)),
+    ];
+
+    final categoryNameById = <String, String>{for (final c in db.categories) c.id: c.name};
 
     Widget listBody = ListView.builder(
       padding: const EdgeInsets.all(12),
       itemCount: validMasterProducts.length,
       itemBuilder: (ctx, idx) {
         final m = validMasterProducts[idx];
-        final variants = db.products.where((p) => p.masterProductId == m.id).toList();
+        final variants = variantsByMasterId[m.id] ?? [];
 
         int totalPackets = 0;
         double totalPackedKg = 0.0;
@@ -639,31 +674,35 @@ class ProductListScreen extends StatelessWidget {
                 ),
               ),
             ),
-            subtitle: Row(
-              children: [
-                Text('${variants.length} variant(s)'),
-                if (totalPackets > 0) ...[
-                  const Text(' • '),
-                  Text(
-                    '$totalPackets pkts ready',
-                    style: TextStyle(
-                      color: Colors.green.shade700,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+            subtitle: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: '${variants.length} variant(s)'),
+                  if (totalPackets > 0) ...[
+                    const TextSpan(text: ' • '),
+                    TextSpan(
+                      text: '$totalPackets pkts ready',
+                      style: TextStyle(
+                        color: Colors.green.shade700,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
-                ] else if (hasUnallocatedBulk) ...[
-                  const Text(' • '),
-                  Text(
-                    'No packets ready',
-                    style: TextStyle(
-                      color: Colors.amber.shade800,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
+                  ] else if (hasUnallocatedBulk) ...[
+                    const TextSpan(text: ' • '),
+                    TextSpan(
+                      text: 'No packets ready',
+                      style: TextStyle(
+                        color: Colors.amber.shade800,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             trailing: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -909,7 +948,10 @@ class ProductListScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    title: Row(
+                    title: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -935,7 +977,6 @@ class ProductListScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
                         Text(
                           '(${variantKg.toStringAsFixed(1)} kg)',
                           style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
@@ -943,8 +984,12 @@ class ProductListScreen extends StatelessWidget {
                       ],
                     ),
                     subtitle: Text(
-                      'Price: ${rupeeFormat.format(p.wholesalePrice)} / pkt',
+                      categoryNameById.containsKey(p.categoryId)
+                          ? 'Price: ${rupeeFormat.format(p.wholesalePrice)} / pkt • ${categoryNameById[p.categoryId]}'
+                          : 'Price: ${rupeeFormat.format(p.wholesalePrice)} / pkt',
                       style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -952,6 +997,9 @@ class ProductListScreen extends StatelessWidget {
                         IconButton(
                           icon: const Icon(Icons.edit_outlined, size: 18),
                           tooltip: 'Edit details',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(
@@ -961,13 +1009,17 @@ class ProductListScreen extends StatelessWidget {
                           },
                         ),
                         if (isSuperAdmin)
-                          Switch(
-                            value: p.isEnabled,
-                            onChanged: (val) {
-                              final updated = p.copyWith(isEnabled: val);
-                              db.updateProduct(updated);
-                            },
-                            activeColor: AppColors.primaryGreen,
+                          Transform.scale(
+                            scale: 0.85,
+                            child: Switch(
+                              value: p.isEnabled,
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              onChanged: (val) {
+                                final updated = p.copyWith(isEnabled: val);
+                                db.updateProduct(updated);
+                              },
+                              activeColor: AppColors.primaryGreen,
+                            ),
                           ),
                       ],
                     ),

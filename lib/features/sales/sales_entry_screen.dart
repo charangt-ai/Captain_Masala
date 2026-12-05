@@ -7,6 +7,7 @@ import '../../core/models/product.dart';
 import '../../core/models/sale.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/utils/file_export_helper.dart';
 import 'invoice_generator.dart';
 
 class SalesEntryScreen extends StatefulWidget {
@@ -202,7 +203,7 @@ class _SalesEntryScreenState extends State<SalesEntryScreen> {
 
     // Generate Invoice PDF
     try {
-      final file = await InvoiceGenerator.generateInvoice(
+      final pdfBytes = await InvoiceGenerator.generateInvoiceBytes(
                         sale,
                         customerPhone: _selectedCustomer?.mobileNumber ?? '',
                         customerAddress: '${_selectedCustomer?.address ?? ''}, ${_selectedCustomer?.city ?? ''} - ${_selectedCustomer?.district ?? ''}',
@@ -238,8 +239,13 @@ class _SalesEntryScreenState extends State<SalesEntryScreen> {
               onPressed: () async {
                 Navigator.of(ctx).pop();
                 Navigator.of(context).pop();
-                final xFile = XFile(file.path, mimeType: 'application/pdf');
-                await Share.shareXFiles([xFile], text: 'Invoice ${sale.invoiceNumber} from Captain Masala and Spices');
+                await FileExportHelper.shareOrDownloadBytes(
+                  null,
+                  bytes: pdfBytes,
+                  filename: 'invoice_${sale.invoiceNumber}.pdf',
+                  mimeType: 'application/pdf',
+                  subject: 'Invoice ${sale.invoiceNumber} from Captain Masala and Spices',
+                );
               },
             ),
           ],

@@ -1,8 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'dart:io';
 import '../../core/models/customer.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
@@ -129,13 +129,16 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                       child: ListTile(
                         leading: CircleAvatar(
                           backgroundColor: AppColors.primaryGreen.withOpacity(0.1),
-                          backgroundImage: c.shopImageUrl.isNotEmpty 
-                              ? (c.shopImageUrl.startsWith('http') 
-                                  ? NetworkImage(c.shopImageUrl) 
-                                  : (File(c.shopImageUrl).existsSync() ? FileImage(File(c.shopImageUrl)) as ImageProvider : null))
+                          backgroundImage: c.shopImageUrl.isNotEmpty
+                              ? (c.shopImageUrl.startsWith('data:image')
+                                  ? MemoryImage(base64Decode(c.shopImageUrl.split(',').last)) as ImageProvider
+                                  : (c.shopImageUrl.startsWith('http')
+                                      ? NetworkImage(c.shopImageUrl) as ImageProvider
+                                      : null))
                               : null,
-                          child: (c.shopImageUrl.isEmpty || (!c.shopImageUrl.startsWith('http') && !File(c.shopImageUrl).existsSync())) 
-                              ? const Icon(Icons.storefront, color: AppColors.primaryGreen) 
+                          child: (c.shopImageUrl.isEmpty ||
+                                  (!c.shopImageUrl.startsWith('http') && !c.shopImageUrl.startsWith('data:image')))
+                              ? const Icon(Icons.storefront, color: AppColors.primaryGreen)
                               : null,
                         ),
                         title: Text(c.shopName, style: const TextStyle(fontWeight: FontWeight.bold)),

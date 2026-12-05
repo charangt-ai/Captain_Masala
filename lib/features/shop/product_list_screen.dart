@@ -6,8 +6,8 @@ import '../../../core/theme.dart';
 import '../../../core/permissions.dart';
 import '../../../core/models/product.dart';
 import '../../../core/models/product_category.dart';
-import 'dart:io';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'widgets/shop_search_bar.dart';
@@ -219,130 +219,392 @@ class _ProductListScreenState extends State<ProductListScreen> {
     final costPriceController = TextEditingController(text: product?.costPrice.toString() ?? '');
     final stockController = TextEditingController(text: product?.remainingStock.toString() ?? '100');
     
-    File? selectedImage;
+    Uint8List? selectedImageBytes;
     String currentImageUrl = product?.imageUrl ?? '';
+    final dbInit = Provider.of<DatabaseService>(context, listen: false);
+    final sortedMasters = [...dbInit.masterProducts]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    String selectedMasterId = (isEditing &&
+            product!.masterProductId.isNotEmpty &&
+            sortedMasters.any((m) => m.id == product.masterProductId))
+        ? product.masterProductId
+        : '__auto__';
 
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogCtx) {
+        String? validationError;
+        bool isSaving = false;
         return StatefulBuilder(
           builder: (context, setState) {
-            return AlertDialog(
-              title: Text(isEditing ? 'Edit Product' : 'Add New Product'),
-              content: SingleChildScrollView(
+            InputDecoration fieldDeco(String label, {String? hint, String? prefix, IconData? icon}) {
+              return InputDecoration(
+                labelText: label,
+                hintText: hint,
+                prefixText: prefix,
+                prefixIcon: icon != null ? Icon(icon, size: 18, color: Colors.grey.shade600) : null,
+                isDense: true,
+                filled: true,
+                fillColor: Colors.grey.shade50,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: AppColors.primaryRed, width: 1.5),
+                ),
+              );
+            }
+
+            return Dialog(
+              insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              clipBehavior: Clip.antiAlias,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    GestureDetector(
-                      onTap: () async {
-                        final picker = ImagePicker();
-                        final pickedFile = await picker.pickImage(
-                          source: ImageSource.gallery,
-                          maxWidth: 400,
-                          maxHeight: 400,
-                          imageQuality: 60,
-                        );
-                        if (pickedFile != null) {
-                          setState(() {
-                            selectedImage = File(pickedFile.path);
-                          });
-                        }
-                      },
-                      child: Container(
-                        height: 100,
-                        width: 100,
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade200,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.grey.shade400),
-                        ),
-                        child: selectedImage != null
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.file(selectedImage!, fit: BoxFit.cover),
-                              )
-                            : currentImageUrl.isNotEmpty
-                                ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: currentImageUrl.startsWith('data:image')
-                                        ? Image.memory(
-                                            base64Decode(currentImageUrl.split(',')[1]),
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (context, error, stackTrace) => const Center(
-                                              child: Icon(Icons.broken_image, size: 40, color: Colors.grey),
-                                            ),
-                                          )
-                                        : const Center(child: Icon(Icons.broken_image)),
-                                  )
-                                : const Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.add_a_photo, color: Colors.grey),
-                                      SizedBox(height: 4),
-                                      Text('Add Photo', style: TextStyle(fontSize: 10, color: Colors.grey)),
-                                    ],
+                    // Header
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryRed,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              isEditing ? Icons.edit_outlined : Icons.add_business_outlined,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isEditing ? 'Edit Product' : 'Add New Product',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
                                   ),
+                                ),
+                                Text(
+                                  widget.category.name,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                    fontSize: 12,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(dialogCtx),
+                            icon: const Icon(Icons.close, color: Colors.white),
+                            tooltip: 'Close',
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    TextField(controller: nameController, decoration: const InputDecoration(labelText: 'Product Name')),
-                    TextField(controller: packSizeController, decoration: const InputDecoration(labelText: 'Pack Size (e.g. 50g)')),
-                    TextField(controller: wholesalePriceController, decoration: const InputDecoration(labelText: 'Selling Price (Rs)'), keyboardType: TextInputType.number),
-                    TextField(controller: originalPriceController, decoration: const InputDecoration(labelText: 'Original Price (Rs)'), keyboardType: TextInputType.number),
-                    TextField(controller: costPriceController, decoration: const InputDecoration(labelText: 'Cost Price (Rs) [Cost to Make/Procure]'), keyboardType: TextInputType.number),
-                    TextField(controller: stockController, decoration: const InputDecoration(labelText: 'Stock Quantity'), keyboardType: TextInputType.number),
-                  ],
-                ),
-              ),
-              actions: [
-                if (isEditing)
-                  TextButton(
-                    onPressed: () async {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (c) => AlertDialog(
-                          title: const Text('Delete Product'),
-                          content: const Text('Are you sure you want to delete this variant?'),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-                              onPressed: () => Navigator.pop(c, true),
-                              child: const Text('Delete'),
+
+                    // Scrollable Form Body
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Image Picker
+                            Center(
+                              child: GestureDetector(
+                                onTap: () async {
+                                  final picker = ImagePicker();
+                                  final pickedFile = await picker.pickImage(
+                                    source: ImageSource.gallery,
+                                    maxWidth: 400,
+                                    maxHeight: 400,
+                                    imageQuality: 60,
+                                  );
+                                  if (pickedFile != null) {
+                                    final pickedBytes = await pickedFile.readAsBytes();
+                                    setState(() {
+                                      selectedImageBytes = pickedBytes;
+                                    });
+                                  }
+                                },
+                                child: Stack(
+                                  children: [
+                                    Container(
+                                      height: 104,
+                                      width: 104,
+                                      decoration: BoxDecoration(
+                                        color: Colors.grey.shade100,
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: selectedImageBytes != null || currentImageUrl.isNotEmpty
+                                              ? AppColors.primaryRed.withValues(alpha: 0.5)
+                                              : Colors.grey.shade300,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      child: selectedImageBytes != null
+                                          ? ClipRRect(
+                                              borderRadius: BorderRadius.circular(12),
+                                              child: Image.memory(selectedImageBytes!, fit: BoxFit.cover),
+                                            )
+                                          : currentImageUrl.isNotEmpty
+                                              ? ClipRRect(
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  child: currentImageUrl.startsWith('data:image')
+                                                      ? Image.memory(
+                                                          base64Decode(currentImageUrl.split(',')[1]),
+                                                          fit: BoxFit.cover,
+                                                          errorBuilder: (context, error, stackTrace) => const Center(
+                                                            child: Icon(Icons.broken_image, size: 36, color: Colors.grey),
+                                                          ),
+                                                        )
+                                                      : const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
+                                                )
+                                              : Column(
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    Icon(Icons.add_a_photo_outlined, size: 28, color: Colors.grey.shade600),
+                                                    const SizedBox(height: 6),
+                                                    Text(
+                                                      'Add Photo',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: Colors.grey.shade600,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                    ),
+                                    Positioned(
+                                      right: 4,
+                                      bottom: 4,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(5),
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.primaryRed,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(Icons.camera_alt, size: 12, color: Colors.white),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            if (validationError != null) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                margin: const EdgeInsets.only(bottom: 12),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.shade50,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: Colors.red.shade200),
+                                ),
+                                child: Text(
+                                  validationError!,
+                                  style: TextStyle(color: Colors.red.shade800, fontSize: 12, fontWeight: FontWeight.w500),
+                                ),
+                              ),
+                            ],
+
+                            if (sortedMasters.isNotEmpty) ...[
+                              DropdownButtonFormField<String>(
+                                value: selectedMasterId,
+                                isExpanded: true,
+                                decoration: fieldDeco('Catalog Group (Master Product)', icon: Icons.category_outlined),
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: '__auto__',
+                                    child: Text('Auto-match or Create New Group', overflow: TextOverflow.ellipsis),
+                                  ),
+                                  ...sortedMasters.map(
+                                    (m) => DropdownMenuItem(
+                                      value: m.id,
+                                      child: Text(m.name, overflow: TextOverflow.ellipsis),
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (val) {
+                                  if (val == null) return;
+                                  setState(() {
+                                    selectedMasterId = val;
+                                    if (!isEditing && val != '__auto__') {
+                                      final m = sortedMasters.firstWhere((e) => e.id == val);
+                                      final ps = packSizeController.text.trim();
+                                      if (nameController.text.trim().isEmpty ||
+                                          sortedMasters.any((other) => nameController.text.trim().toUpperCase().startsWith(other.name.toUpperCase()))) {
+                                        nameController.text = ps.isNotEmpty ? '${m.name} ${ps.toUpperCase()}' : m.name;
+                                      }
+                                    }
+                                  });
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+
+                            TextField(
+                              controller: nameController,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: fieldDeco('Product Name *', hint: 'e.g. Chilli Powder', icon: Icons.label_outline),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: packSizeController,
+                              decoration: fieldDeco('Pack Size', hint: 'e.g. 50g, 100g, 1kg', icon: Icons.scale_outlined),
+                            ),
+                            const SizedBox(height: 12),
+
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: wholesalePriceController,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: fieldDeco('Selling Price *', prefix: '₹ '),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextField(
+                                    controller: originalPriceController,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: fieldDeco('Original MRP', prefix: '₹ '),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: costPriceController,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: fieldDeco('Cost Price', hint: 'Making cost', prefix: '₹ '),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextField(
+                                    controller: stockController,
+                                    keyboardType: TextInputType.number,
+                                    decoration: fieldDeco('Stock Qty', hint: '100', icon: Icons.inventory_2_outlined),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      );
-                      
-                      if (confirm == true && context.mounted) {
-                        Provider.of<DatabaseService>(context, listen: false).deleteProduct(product!.id);
-                        Navigator.pop(context); // Close the edit dialog
-                      }
-                    },
-                    child: const Text('Delete', style: TextStyle(color: Colors.red)),
-                  ),
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                ElevatedButton(
-                  onPressed: () async {
-                    if (nameController.text.trim().isEmpty || wholesalePriceController.text.trim().isEmpty) return;
+                      ),
+                    ),
 
-                    String newImageUrl = currentImageUrl;
-                    if (selectedImage != null) {
-                      try {
-                        final bytes = await selectedImage!.readAsBytes();
-                        
-                        // Enforce pure Dart compression to fix PNG issues
-                        img.Image? decodedImage = img.decodeImage(bytes);
-                        if (decodedImage != null) {
-                          // Resize if too large
-                          if (decodedImage.width > 400 || decodedImage.height > 400) {
-                            decodedImage = img.copyResize(decodedImage, width: 400);
-                          }
-                          
-                          // Encode to JPEG with compression
-                          final compressedBytes = img.encodeJpg(decodedImage, quality: 60);
-                          final base64String = base64Encode(compressedBytes);
-                          newImageUrl = 'data:image/jpeg;base64,$base64String';
+                    // Footer Actions
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        border: Border(top: BorderSide(color: Colors.grey.shade200)),
+                      ),
+                      child: Row(
+                        children: [
+                          if (isEditing)
+                            TextButton.icon(
+                              onPressed: () async {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (c) => AlertDialog(
+                                    title: const Text('Delete Product'),
+                                    content: const Text('Are you sure you want to delete this variant?'),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                                      ElevatedButton(
+                                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                                        onPressed: () => Navigator.pop(c, true),
+                                        child: const Text('Delete'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+
+                                if (confirm == true && context.mounted) {
+                                  Provider.of<DatabaseService>(context, listen: false).deleteProduct(product!.id);
+                                  Navigator.pop(dialogCtx);
+                                }
+                              },
+                              icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                              label: const Text('Delete', style: TextStyle(color: Colors.red)),
+                            ),
+                          const Spacer(),
+                          OutlinedButton(
+                            onPressed: () => Navigator.pop(dialogCtx),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.grey.shade700,
+                              side: BorderSide(color: Colors.grey.shade300),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            ),
+                            child: const Text('Cancel'),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton.icon(
+                            onPressed: isSaving ? null : () async {
+                              if (nameController.text.trim().isEmpty || wholesalePriceController.text.trim().isEmpty) {
+                                setState(() {
+                                  validationError = 'Please enter both Product Name and Selling Price.';
+                                });
+                                return;
+                              }
+                              setState(() {
+                                isSaving = true;
+                                validationError = null;
+                              });
+
+                              String newImageUrl = currentImageUrl;
+                              if (selectedImageBytes != null) {
+                                try {
+                                  final bytes = selectedImageBytes!;
+
+                                  // Enforce pure Dart compression to fix PNG issues
+                                  img.Image? decodedImage = img.decodeImage(bytes);
+                                  if (decodedImage != null) {
+                                    // Resize if too large
+                                    if (decodedImage.width > 400 || decodedImage.height > 400) {
+                                      decodedImage = img.copyResize(decodedImage, width: 400);
+                                    }
+
+                                    // Encode to JPEG with compression
+                                    final compressedBytes = img.encodeJpg(decodedImage, quality: 60);
+                                    final base64String = base64Encode(compressedBytes);
+                                    newImageUrl = 'data:image/jpeg;base64,$base64String';
                         }
                       } catch (e) {
                         debugPrint('Error encoding image: $e');
@@ -351,10 +613,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
                     final db = Provider.of<DatabaseService>(context, listen: false);
 
-                    // Generate masterProductId from product name for proper catalog grouping
-                    String masterId = isEditing
-                        ? (product!.masterProductId)
-                        : nameController.text.trim().toLowerCase().replaceAll(' ', '_');
+                    String masterId = selectedMasterId != '__auto__'
+                        ? selectedMasterId
+                        : (isEditing ? product!.masterProductId : '');
 
                     final newProduct = Product(
                       id: isEditing ? product!.id : DateTime.now().millisecondsSinceEpoch.toString(),
@@ -371,23 +632,47 @@ class _ProductListScreenState extends State<ProductListScreen> {
                     );
 
                     if (isEditing) {
-                      db.updateProduct(newProduct);
+                      await db.updateProduct(newProduct);
                       // Auto-sync the image to all other variants (e.g. 500g, 1kg)
-                      if (selectedImage != null) {
-                        db.updateImageForSimilarProducts(newProduct.name, newImageUrl);
+                      if (selectedImageBytes != null) {
+                        await db.updateImageForSimilarProducts(newProduct.name, newImageUrl);
                       }
                     } else {
-                      db.addProduct(newProduct);
+                      final selectedMaster = selectedMasterId != '__auto__'
+                          ? sortedMasters.firstWhere((e) => e.id == selectedMasterId)
+                          : null;
+                      await db.addProduct(
+                        newProduct,
+                        masterProductName: selectedMaster?.name,
+                      );
                     }
 
-                    if (context.mounted) Navigator.pop(context);
-                  },
-                  child: const Text('Save'),
-                ),
-              ],
-            );
-          },
-        );
+                            if (context.mounted) Navigator.pop(dialogCtx);
+                          },
+                          icon: isSaving
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.check, size: 18),
+                          label: Text(isSaving ? 'Saving...' : (isEditing ? 'Update' : 'Save')),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryRed,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
       },
     );
   }

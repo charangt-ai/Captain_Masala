@@ -1,11 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as p;
-import 'dart:io';
-import 'dart:typed_data';
 import '../../core/models/customer.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
@@ -169,15 +167,18 @@ void showCustomerFormDialog(BuildContext context, {Customer? customerToEdit}) {
                                             );
                                           },
                                         )
-                                      : pickedImagePath.startsWith('http')
-                                          ? Image.network(
-                                              pickedImagePath,
+                                      : pickedImagePath.startsWith('data:image')
+                                          ? Image.memory(
+                                              base64Decode(pickedImagePath.split(',').last),
                                               width: MediaQuery.of(context).size.width * 0.7,
                                               height: 120,
                                               fit: BoxFit.cover,
+                                              errorBuilder: (context, error, stackTrace) => const Center(
+                                                child: Icon(Icons.broken_image, size: 40, color: Colors.grey),
+                                              ),
                                             )
-                                          : Image.file(
-                                              File(pickedImagePath),
+                                          : Image.network(
+                                              pickedImagePath,
                                               width: MediaQuery.of(context).size.width * 0.7,
                                               height: 120,
                                               fit: BoxFit.cover,
@@ -304,27 +305,9 @@ void showCustomerFormDialog(BuildContext context, {Customer? customerToEdit}) {
                   });
                   
                   String finalImagePath = pickedImagePath;
-                  
-                  // Save picked image locally
-                  if (pickedImageBytes != null && tempPickedPath != null) {
-                    try {
-                      final String extension = p.extension(tempPickedPath!).isNotEmpty ? p.extension(tempPickedPath!) : '.jpg';
-                      final String fileName = 'shop_${DateTime.now().millisecondsSinceEpoch}$extension';
-                      
-                      final Directory appDocDir = await getApplicationDocumentsDirectory();
-                      final String localPath = p.join(appDocDir.path, fileName);
-                      final File localImage = File(localPath);
-                      
-                      await localImage.writeAsBytes(pickedImageBytes!);
-                      finalImagePath = localPath;
-                    } catch (e) {
-                      debugPrint('Error saving shop photo locally: $e');
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Failed to save photo locally.'), backgroundColor: AppColors.outOfStockAlert),
-                        );
-                      }
-                    }
+
+                  if (pickedImageBytes != null) {
+                    finalImagePath = 'data:image/jpeg;base64,${base64Encode(pickedImageBytes!)}';
                   }
 
                   if (!context.mounted) return;

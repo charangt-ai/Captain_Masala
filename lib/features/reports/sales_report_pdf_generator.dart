@@ -1,18 +1,19 @@
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../core/models/sale.dart';
+import 'widgets/report_shared_widgets.dart';
 
 class SalesReportPdfGenerator {
-  static Future<File> generateReport(
+  static Future<Uint8List> generateReportBytes(
     String period,
     List<Sale> filteredSales,
     double totalRevenue,
     double pendingAmount,
   ) async {
-    final pdf = pw.Document();
+    final pdfTheme = await ReportExportHelper.loadPdfTheme();
+    final pdf = pw.Document(theme: pdfTheme);
     
     // Theme colors
     final primaryRed = PdfColor.fromHex('#C8102E');
@@ -269,11 +270,7 @@ class SalesReportPdfGenerator {
       )
     );
     
-    final directory = await getTemporaryDirectory();
-    final path = '${directory.path}/captain_masala_${period.toLowerCase()}_report.pdf';
-    final file = File(path);
-    await file.writeAsBytes(await pdf.save());
-    return file;
+    return Uint8List.fromList(await pdf.save());
   }
   
   static pw.Widget _buildMetricCard(String title, String amount, PdfColor color, String iconInitial) {

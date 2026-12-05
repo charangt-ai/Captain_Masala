@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'dart:io';
+import 'dart:typed_data';
 import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
@@ -267,7 +267,7 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
 
   void _showAddCategoryDialog(BuildContext context) {
     final TextEditingController nameController = TextEditingController();
-    File? selectedImage;
+    Uint8List? selectedImageBytes;
     bool isUploading = false;
 
     showDialog(
@@ -292,8 +292,9 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
                           imageQuality: 60,
                         );
                         if (pickedFile != null) {
+                          final pickedBytes = await pickedFile.readAsBytes();
                           setState(() {
-                            selectedImage = File(pickedFile.path);
+                            selectedImageBytes = pickedBytes;
                           });
                         }
                       },
@@ -305,10 +306,10 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: Colors.grey.shade400),
                         ),
-                        child: selectedImage != null
+                        child: selectedImageBytes != null
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
-                                child: Image.file(selectedImage!, fit: BoxFit.cover),
+                                child: Image.memory(selectedImageBytes!, fit: BoxFit.cover),
                               )
                             : const Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -347,9 +348,9 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
                       final id = DateTime.now().millisecondsSinceEpoch.toString();
                       String imageUrl = '';
 
-                      if (selectedImage != null) {
+                      if (selectedImageBytes != null) {
                         try {
-                          final bytes = await selectedImage!.readAsBytes();
+                          final bytes = selectedImageBytes!;
                           
                           // Enforce pure Dart compression to fix PNG issues
                           img.Image? decodedImage = img.decodeImage(bytes);
@@ -388,7 +389,7 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
 
   void _showEditCategoryDialog(BuildContext context, ProductCategory category) {
     final TextEditingController nameController = TextEditingController(text: category.name);
-    File? selectedImage;
+    Uint8List? selectedImageBytes;
     bool isUploading = false;
 
     showDialog(
@@ -413,8 +414,9 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
                           imageQuality: 60,
                         );
                         if (pickedFile != null) {
+                          final pickedBytes = await pickedFile.readAsBytes();
                           setState(() {
-                            selectedImage = File(pickedFile.path);
+                            selectedImageBytes = pickedBytes;
                           });
                         }
                       },
@@ -426,10 +428,10 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: Colors.grey.shade400),
                         ),
-                        child: selectedImage != null
+                        child: selectedImageBytes != null
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
-                                child: Image.file(selectedImage!, fit: BoxFit.cover),
+                                child: Image.memory(selectedImageBytes!, fit: BoxFit.cover),
                               )
                             : category.image.isNotEmpty
                                 ? ClipRRect(
@@ -489,10 +491,20 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
                       final db = Provider.of<DatabaseService>(context, listen: false);
                       String imageUrl = category.image;
 
-                      if (selectedImage != null) {
-                        final url = await db.uploadCategoryImage(selectedImage!, category.id);
-                        if (url != null) {
-                          imageUrl = url;
+                      if (selectedImageBytes != null) {
+                        try {
+                          img.Image? decodedImage = img.decodeImage(selectedImageBytes!);
+                          if (decodedImage != null) {
+                            if (decodedImage.width > 400 || decodedImage.height > 400) {
+                              decodedImage = img.copyResize(decodedImage, width: 400);
+                            }
+                            final compressedBytes = img.encodeJpg(decodedImage, quality: 60);
+                            imageUrl = 'data:image/jpeg;base64,${base64Encode(compressedBytes)}';
+                          } else {
+                            imageUrl = 'data:image/jpeg;base64,${base64Encode(selectedImageBytes!)}';
+                          }
+                        } catch (e) {
+                          debugPrint('Error encoding image: $e');
                         }
                       }
 
@@ -501,7 +513,7 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
                         name: nameController.text.trim(),
                         image: imageUrl,
                       );
-                      db.updateCategory(updatedCat);
+                      await db.updateCategory(updatedCat);
                       if (context.mounted) Navigator.pop(context);
                     }
                   },

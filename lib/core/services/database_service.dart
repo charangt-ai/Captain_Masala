@@ -22,6 +22,12 @@ import 'offline_auth_service.dart';
 
 class DatabaseService extends ChangeNotifier {
   final _storage = const FlutterSecureStorage();
+  http.Client? _syncClient;
+  StreamSubscription<String>? _syncSub;
+  Timer? _syncReconnectTimer;
+  Timer? _syncDebounceTimer;
+  final Set<String> _pendingSyncEntities = {};
+  bool _syncActive = false;
   
   // State variables
   List<Product> _products = [];
@@ -200,6 +206,145 @@ class DatabaseService extends ChangeNotifier {
     
     _isLoading = false;
     notifyListeners();
+    _startRealtimeSync();
+  }
+
+  void _startRealtimeSync() {
+    if (!isLoggedIn || _syncActive) return;
+    _syncActive = true;
+    _connectSyncStream();
+  }
+
+  void _stopRealtimeSync() {
+    _syncActive = false;
+    _syncReconnectTimer?.cancel();
+    _syncReconnectTimer = null;
+    _syncDebounceTimer?.cancel();
+    _syncDebounceTimer = null;
+    _pendingSyncEntities.clear();
+    _syncSub?.cancel();
+    _syncSub = null;
+    _syncClient?.close();
+    _syncClient = null;
+  }
+
+  Future<void> _connectSyncStream() async {
+    if (!_syncActive || !isLoggedIn) return;
+    _syncSub?.cancel();
+    _syncClient?.close();
+
+    final client = http.Client();
+    _syncClient = client;
+
+    try {
+      final token = await _storage.read(key: 'jwt_token');
+      if (token == null || token.isEmpty) {
+        _scheduleSyncReconnect();
+        return;
+      }
+      final req = http.Request('GET', Uri.parse('${ApiConfig.baseUrl}/sync/stream'));
+      req.headers['Authorization'] = 'Bearer $token';
+      req.headers['Accept'] = 'text/event-stream';
+
+      final streamed = await client.send(req);
+      if (streamed.statusCode != 200) {
+        _scheduleSyncReconnect();
+        return;
+      }
+
+      _syncSub = streamed.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(
+        (line) {
+          if (!line.startsWith('data:')) return;
+          final raw = line.substring(5).trim();
+          if (raw.isEmpty) return;
+          try {
+            final payload = json.decode(raw) as Map<String, dynamic>;
+            final entity = (payload['entity'] ?? '').toString();
+            if (entity.isEmpty || entity == 'connected') return;
+            _queueSyncRefresh(entity);
+          } catch (_) {}
+        },
+        onError: (_) => _scheduleSyncReconnect(),
+        onDone: () => _scheduleSyncReconnect(),
+        cancelOnError: true,
+      );
+    } catch (_) {
+      _scheduleSyncReconnect();
+    }
+  }
+
+  void _scheduleSyncReconnect() {
+    if (!_syncActive || !isLoggedIn) return;
+    _syncReconnectTimer?.cancel();
+    _syncReconnectTimer = Timer(const Duration(seconds: 5), () {
+      if (_syncActive && isLoggedIn) {
+        _connectSyncStream();
+      }
+    });
+  }
+
+  void _queueSyncRefresh(String entity) {
+    _pendingSyncEntities.add(entity);
+    _syncDebounceTimer?.cancel();
+    _syncDebounceTimer = Timer(const Duration(milliseconds: 350), () async {
+      final entities = Set<String>.from(_pendingSyncEntities);
+      _pendingSyncEntities.clear();
+      if (entities.isEmpty || !isLoggedIn) return;
+
+      final futures = <Future<void>>[];
+      if (entities.contains('products') ||
+          entities.contains('finished-goods') ||
+          entities.contains('sales') ||
+          entities.contains('all')) {
+        futures.add(_fetchProducts());
+      }
+      if (entities.contains('master-products') ||
+          entities.contains('finished-goods') ||
+          entities.contains('manufacturing') ||
+          entities.contains('inventory-logs') ||
+          entities.contains('all')) {
+        futures.add(_fetchMasterProducts());
+      }
+      if (entities.contains('categories') || entities.contains('all')) {
+        futures.add(_fetchCategories());
+      }
+      if (entities.contains('customers') || entities.contains('sales') || entities.contains('all')) {
+        futures.add(_fetchCustomers());
+      }
+      if (entities.contains('sales') || entities.contains('all')) {
+        futures.add(_fetchSales(reset: true));
+      }
+      if (entities.contains('inventory-logs') ||
+          entities.contains('finished-goods') ||
+          entities.contains('manufacturing') ||
+          entities.contains('sales') ||
+          entities.contains('all')) {
+        futures.add(_fetchLogs(reset: true));
+      }
+      if (entities.contains('inventory') || entities.contains('manufacturing') || entities.contains('all')) {
+        futures.add(fetchRawMaterials());
+      }
+
+      if (futures.isEmpty) {
+        futures.addAll([
+          _fetchProducts(),
+          _fetchMasterProducts(),
+          _fetchCategories(),
+          _fetchCustomers(),
+          _fetchSales(reset: true),
+        ]);
+      }
+
+      try {
+        await Future.wait(futures);
+        notifyListeners();
+      } catch (e) {
+        debugPrint('Realtime sync refresh error: $e');
+      }
+    });
   }
 
   Future<void> refreshProductsAndStock() async {
@@ -430,6 +575,7 @@ class DatabaseService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopRealtimeSync();
     _reconnectTimer?.cancel();
     super.dispose();
   }
@@ -607,6 +753,7 @@ class DatabaseService extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _stopRealtimeSync();
     await _storage.delete(key: 'jwt_token');
     await OfflineAuthService.clearCache();
     _currentUserProfile = null;
@@ -626,14 +773,90 @@ class DatabaseService extends ChangeNotifier {
     return _products.where((p) => p.categoryId == categoryId).toList();
   }
 
-  Future<bool> addProduct(Product product) async {
+  String _deriveMasterName(String productName, String packSize) {
+    var base = productName.trim();
+    final ps = packSize.trim();
+    if (ps.isNotEmpty) {
+      final escapedPs = RegExp.escape(ps);
+      base = base.replaceFirst(RegExp('\\s*$escapedPs\\s*\$', caseSensitive: false), '').trim();
+    }
+    // Strip common trailing pack size patterns like "50g", "50 grams", "1 kg", "50g (1kg bag)"
+    base = base
+        .replaceFirst(RegExp(r'\s*\(?\d+(?:\.\d+)?\s*(?:g|gm|gms|gram|grams|kg|kgs)\)?(?:\s*\([^)]*\))?\s*$', caseSensitive: false), '')
+        .trim();
+    return (base.isNotEmpty ? base : productName.trim()).toUpperCase();
+  }
+
+  Future<String> _resolveOrCreateMasterProductId(
+    Product product, {
+    String? masterProductName,
+  }) async {
+    // 1. If product.masterProductId already points to an existing MasterProduct, keep it.
+    if (product.masterProductId.isNotEmpty &&
+        _masterProducts.any((m) => m.id == product.masterProductId)) {
+      return product.masterProductId;
+    }
+
+    final candidateName = (masterProductName != null && masterProductName.trim().isNotEmpty)
+        ? masterProductName.trim()
+        : _deriveMasterName(product.name, product.packSize);
+    final candidateLower = candidateName.toLowerCase();
+    final productLower = product.name.trim().toLowerCase();
+
+    // 2. Try exact match on MasterProduct.name, then longest prefix match.
+    MasterProduct? matched;
+    for (final m in _masterProducts) {
+      if (m.name.trim().toLowerCase() == candidateLower) {
+        matched = m;
+        break;
+      }
+    }
+    if (matched == null) {
+      final sorted = [..._masterProducts]..sort((a, b) => b.name.length.compareTo(a.name.length));
+      for (final m in sorted) {
+        final mLower = m.name.trim().toLowerCase();
+        if (mLower.isNotEmpty && (productLower.startsWith(mLower) || candidateLower.startsWith(mLower))) {
+          matched = m;
+          break;
+        }
+      }
+    }
+    if (matched != null) {
+      return matched.id;
+    }
+
+    // 3. Auto-create a new MasterProduct so the variant appears in Product Catalog.
+    final slug = candidateLower.replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '');
+    final newMasterId = product.masterProductId.isNotEmpty
+        ? product.masterProductId
+        : (slug.isNotEmpty ? slug : DateTime.now().millisecondsSinceEpoch.toString());
+
+    await addMasterProduct(
+      MasterProduct(
+        id: newMasterId,
+        name: candidateName.toUpperCase(),
+        totalStockKg: 0.0,
+      ),
+    );
+    return newMasterId;
+  }
+
+  Future<bool> addProduct(Product product, {String? masterProductName}) async {
+    final resolvedMasterId = await _resolveOrCreateMasterProductId(
+      product,
+      masterProductName: masterProductName,
+    );
+    final payload = resolvedMasterId == product.masterProductId
+        ? product
+        : product.copyWith(masterProductId: resolvedMasterId);
+
     final res = await http.post(
       Uri.parse('${ApiConfig.baseUrl}/products'),
       headers: await _getHeaders(),
-      body: json.encode(product.toMap()),
+      body: json.encode(payload.toMap()),
     );
     if (res.statusCode == 201) {
-      await _fetchProducts();
+      await Future.wait([_fetchProducts(), _fetchMasterProducts()]);
       return true;
     }
     return false;
