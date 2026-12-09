@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/responsive_layout.dart';
 import 'raw_material_stock_screen.dart';
 import '../production/quality_control_screen.dart';
 import '../production/finished_goods_screen.dart';
@@ -9,14 +10,17 @@ class InventoryDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = ResponsiveLayout.isDesktop(context);
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
         title: const Text('Manufacturing & Inventory Hub'),
         backgroundColor: Colors.red[800],
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      body: ResponsiveContainer(
+        maxWidth: 1000,
+        child: ListView(
+          padding: EdgeInsets.symmetric(horizontal: isDesktop ? 24 : 16, vertical: 20),
         children: [
           // STAGE 1: RAW MATERIALS PROCUREMENT
           _buildStageHeader(
@@ -71,7 +75,7 @@ class InventoryDashboardScreen extends StatelessWidget {
             mainAxisSpacing: 12,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1.15,
+            childAspectRatio: isDesktop ? 2.6 : 1.15,
             children: [
               _buildModernCard(
                 context,
@@ -98,6 +102,7 @@ class InventoryDashboardScreen extends StatelessWidget {
 
           const SizedBox(height: 32),
         ],
+      ),
       ),
     );
   }
