@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
 import '../../core/permissions.dart';
+import '../../core/widgets/responsive_layout.dart';
 import 'invoice_generator.dart';
 import 'order_detail_screen.dart';
 
@@ -219,12 +220,12 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     );
 
     if (widget.isEmbedded) {
-      return Scaffold(body: listBody);
+      return Scaffold(body: ResponsiveContainer(maxWidth: 1100, child: listBody));
     }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Transactions log')),
-      body: listBody,
+      body: ResponsiveContainer(maxWidth: 1100, child: listBody),
     );
   }
 }

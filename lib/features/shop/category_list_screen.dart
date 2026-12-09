@@ -10,6 +10,7 @@ import '../../../core/services/database_service.dart';
 import '../../../core/models/product_category.dart';
 import '../../../core/theme.dart';
 import '../../../core/permissions.dart';
+import '../../../core/widgets/responsive_layout.dart';
 import 'widgets/shop_search_bar.dart';
 import 'product_list_screen.dart';
 import 'cart_screen.dart';
@@ -138,11 +139,11 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: ResponsiveLayout.gridCount(context, mobile: 3, tablet: 4, desktop: 5, wide: 6),
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: 0.75,
+                childAspectRatio: ResponsiveLayout.isDesktop(context) ? 0.82 : 0.75,
               ),
               itemCount: _categories.length,
               itemBuilder: (context, index) {

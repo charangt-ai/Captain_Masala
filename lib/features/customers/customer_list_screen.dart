@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/models/customer.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import 'customer_detail_screen.dart';
 import 'customer_form_dialog.dart';
 
@@ -175,7 +176,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
 
     if (widget.isEmbedded) {
       return Scaffold(
-        body: listBody,
+        body: ResponsiveContainer(maxWidth: 1100, child: listBody),
         floatingActionButton: FloatingActionButton(
           onPressed: () => showCustomerFormDialog(context),
           backgroundColor: AppColors.primaryRed,

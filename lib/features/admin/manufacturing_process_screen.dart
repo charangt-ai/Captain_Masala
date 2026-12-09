@@ -533,6 +533,26 @@ class _ManufacturingProcessScreenState extends State<ManufacturingProcessScreen>
                               itemBuilder: (context, idx) {
                                 final p = displayList[idx];
                                 final isSelected = _selectedProduct?.id == p.id;
+                                final dbModal = Provider.of<DatabaseService>(modalContext, listen: false);
+                                double packedKg = 0.0;
+                                for (final v in dbModal.products.where((pr) => pr.masterProductId == p.id)) {
+                                  final lower = v.packSize.toLowerCase().trim();
+                                  double unitKg = 0.0;
+                                  if (lower.contains('50') && (lower.contains('1kg') || lower.contains('1 kg'))) {
+                                    unitKg = 1.0;
+                                  } else {
+                                    final kgM = RegExp(r'([0-9.]+)\s*kg').firstMatch(lower);
+                                    if (kgM != null) {
+                                      unitKg = double.tryParse(kgM.group(1) ?? '') ?? 0.0;
+                                    } else {
+                                      final gM = RegExp(r'([0-9.]+)\s*(?:grams|gram|gm|g)').firstMatch(lower);
+                                      if (gM != null) {
+                                        unitKg = (double.tryParse(gM.group(1) ?? '') ?? 0.0) / 1000.0;
+                                      }
+                                    }
+                                  }
+                                  packedKg += v.remainingStock * unitKg;
+                                }
 
                                 return ListTile(
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -554,7 +574,9 @@ class _ManufacturingProcessScreenState extends State<ManufacturingProcessScreen>
                                     ),
                                   ),
                                   subtitle: Text(
-                                    'Warehouse Bulk Stock: ${p.totalStockKg.toStringAsFixed(1)} kg',
+                                    packedKg > 0
+                                        ? 'Bulk: ${p.totalStockKg.toStringAsFixed(1)} kg • Packed: ${packedKg.toStringAsFixed(1)} kg'
+                                        : 'Warehouse Bulk Stock: ${p.totalStockKg.toStringAsFixed(1)} kg',
                                     style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                                   ),
                                   trailing: isSelected

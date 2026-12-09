@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/permissions.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
 import 'reports_part1_screens.dart';
@@ -133,15 +134,16 @@ class SuperAdminReportsHub extends StatelessWidget {
       );
     }
 
+    final isDesktop = ResponsiveLayout.isDesktop(context);
     final grid = GridView.builder(
       shrinkWrap: isEmbedded,
       physics: isEmbedded ? const NeverScrollableScrollPhysics() : null,
-      padding: isEmbedded ? EdgeInsets.zero : const EdgeInsets.all(16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 1.25,
+      padding: isEmbedded ? EdgeInsets.zero : EdgeInsets.all(isDesktop ? 20 : 16),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: ResponsiveLayout.gridCount(context, mobile: 2, tablet: 3, desktop: 4, wide: 5),
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+        childAspectRatio: isDesktop ? 1.35 : 1.25,
       ),
       itemCount: allReports.length,
       itemBuilder: (ctx, idx) {

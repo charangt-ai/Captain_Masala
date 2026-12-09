@@ -7,6 +7,7 @@ import '../../core/models/product_category.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
 import '../../core/permissions.dart';
+import '../../core/widgets/responsive_layout.dart';
 import 'product_detail_screen.dart';
 
 class ProductListScreen extends StatelessWidget {
@@ -1056,11 +1057,14 @@ class ProductListScreen extends StatelessWidget {
       },
     );
 
-    Widget content = RefreshIndicator(
-      onRefresh: () async {
-        await db.refreshProductsAndStock();
-      },
-      child: listBody,
+    Widget content = ResponsiveContainer(
+      maxWidth: 1100,
+      child: RefreshIndicator(
+        onRefresh: () async {
+          await db.refreshProductsAndStock();
+        },
+        child: listBody,
+      ),
     );
 
     if (isEmbedded) {

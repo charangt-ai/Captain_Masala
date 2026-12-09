@@ -4,6 +4,7 @@ import '../../../core/services/database_service.dart';
 import '../../../core/services/cart_service.dart';
 import '../../../core/theme.dart';
 import '../../../core/permissions.dart';
+import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/models/product.dart';
 import '../../../core/models/product_category.dart';
 import 'dart:convert';
@@ -121,11 +122,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
             const SizedBox(height: 12),
             Expanded(
               child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: ResponsiveLayout.gridCount(context, mobile: 2, tablet: 3, desktop: 4, wide: 5),
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
-                  childAspectRatio: 0.70, // Adjusted for image + text + button
+                  childAspectRatio: ResponsiveLayout.isDesktop(context) ? 0.78 : 0.70, // Adjusted for image + text + button
                 ),
                 itemCount: categoryProducts.length,
                 itemBuilder: (context, index) {

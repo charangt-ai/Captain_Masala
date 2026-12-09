@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
 import '../../core/permissions.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../products/product_list_screen.dart';
 import '../customers/customer_list_screen.dart';
 import '../sales/sales_entry_screen.dart';
@@ -56,6 +57,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       const SalesHistoryScreen(isEmbedded: true),
       const ReportsScreen(isEmbedded: true),
     ];
+
+    final isDesktop = ResponsiveLayout.isDesktop(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -113,25 +116,81 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
             ),
-          Expanded(child: screens[_currentIndex]),
+          Expanded(
+            child: isDesktop
+                ? Row(
+                    children: [
+                      Container(
+                        width: 230,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border(right: BorderSide(color: Colors.grey.shade200)),
+                        ),
+                        child: Column(
+                          children: [
+                            const SizedBox(height: 16),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton.icon(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(builder: (_) => const CategoryListScreen()),
+                                    );
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primaryRed,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  icon: const Icon(Icons.add_shopping_cart, size: 18),
+                                  label: const Text('New Sale', style: TextStyle(fontWeight: FontWeight.bold)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Expanded(
+                              child: ListView(
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                children: [
+                                  _buildSidebarTile(0, Icons.dashboard_outlined, Icons.dashboard, 'Dashboard'),
+                                  _buildSidebarTile(1, Icons.inventory_2_outlined, Icons.inventory_2, 'Products'),
+                                  _buildSidebarTile(2, Icons.people_outline, Icons.people, 'Customers'),
+                                  _buildSidebarTile(3, Icons.receipt_long_outlined, Icons.receipt_long, 'Sales'),
+                                  _buildSidebarTile(4, Icons.analytics_outlined, Icons.analytics, 'Reports'),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(child: screens[_currentIndex]),
+                    ],
+                  )
+                : screens[_currentIndex],
+          ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Dashboard'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Products'),
-          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Customers'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Sales'),
-          NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Reports'),
-        ],
-      ),
-      floatingActionButton: _currentIndex == 0
+      bottomNavigationBar: isDesktop
+          ? null
+          : NavigationBar(
+              selectedIndex: _currentIndex,
+              onDestinationSelected: (index) {
+                setState(() {
+                  _currentIndex = index;
+                });
+              },
+              destinations: const [
+                NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Dashboard'),
+                NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Products'),
+                NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Customers'),
+                NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Sales'),
+                NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Reports'),
+              ],
+            ),
+      floatingActionButton: !isDesktop && _currentIndex == 0
           ? FloatingActionButton.extended(
               onPressed: () {
                 Navigator.of(context).push(
@@ -144,6 +203,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
               label: const Text('New Sale'),
             )
           : null,
+    );
+  }
+
+  Widget _buildSidebarTile(int index, IconData icon, IconData activeIcon, String label) {
+    final selected = _currentIndex == index;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: ListTile(
+        selected: selected,
+        selectedTileColor: AppColors.primaryRed.withValues(alpha: 0.1),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        leading: Icon(
+          selected ? activeIcon : icon,
+          color: selected ? AppColors.primaryRed : Colors.grey.shade700,
+        ),
+        title: Text(
+          label,
+          style: TextStyle(
+            fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+            color: selected ? AppColors.primaryRed : AppColors.textDark,
+            fontSize: 14,
+          ),
+        ),
+        onTap: () => setState(() => _currentIndex = index),
+      ),
     );
   }
 
@@ -168,58 +252,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final lowStockProducts = db.masterProducts.where((p) => p.totalStockKg < 20.0).toList();
 
     final rupeeFormat = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+    final isSuperAdmin = Permissions.isSuperAdmin(db.currentUserProfile?.role);
+    final isDesktop = ResponsiveLayout.isDesktop(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
+      padding: EdgeInsets.all(isDesktop ? 24 : 16),
+      child: ResponsiveContainer(
+        maxWidth: 1200,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Welcome Banner
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.primaryRed, Color(0xFFE53935)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Pure Spices... Perfect Taste!',
-                        style: TextStyle(color: AppColors.goldAccent, fontStyle: FontStyle.italic, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Welcome, ${db.currentUserProfile?.name?.isNotEmpty == true ? db.currentUserProfile!.name : (db.currentUserProfile?.username ?? 'Admin')} (${(db.currentUserProfile?.role ?? 'Admin').replaceAll('_', ' ').toUpperCase()})',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                      ),
-                    ],
-                  ),
+          if (!isSuperAdmin) ...[
+            // Welcome Banner
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.primaryRed, Color(0xFFE53935)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-                Icon(Icons.restaurant_menu, color: Colors.white.withOpacity(0.3), size: 48),
-              ],
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Pure Spices... Perfect Taste!',
+                          style: TextStyle(color: AppColors.goldAccent, fontStyle: FontStyle.italic, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Welcome, ${db.currentUserProfile?.name?.isNotEmpty == true ? db.currentUserProfile!.name : (db.currentUserProfile?.username ?? 'Admin')} (${(db.currentUserProfile?.role ?? 'Admin').replaceAll('_', ' ').toUpperCase()})',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.restaurant_menu, color: Colors.white.withOpacity(0.3), size: 48),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
+            const SizedBox(height: 20),
+          ],
 
           // Stat Cards Grid
           GridView.count(
-            crossAxisCount: 2,
+            crossAxisCount: isDesktop ? 4 : 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            childAspectRatio: 1.4,
+            childAspectRatio: isDesktop ? 1.75 : 1.4,
             children: [
               _buildStatCard(
                 context,
@@ -340,8 +430,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 16),
           ],
-        // Seller Identity Section
-        if (db.currentUserProfile != null)
+        // Seller Identity Section (hidden for Super Admin)
+        if (!isSuperAdmin && db.currentUserProfile != null) ...[
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -380,7 +470,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           ),
-        const SizedBox(height: 24),
+          const SizedBox(height: 24),
+        ],
 
           // Quick Actions Row
           const Text('Quick Actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -422,74 +513,76 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 20),
-
-          // Recent Transactions List
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Recent Sales', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _currentIndex = 3; // Route to Sales list
-                  });
-                },
-                child: const Text('View All'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          db.sales.isEmpty
-              ? const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: Text('No transactions recorded yet')),
-                  ),
-                )
-              : ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: db.sales.length > 5 ? 5 : db.sales.length,
-                  itemBuilder: (ctx, idx) {
-                    final sale = db.sales[idx];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: sale.paymentStatus == 'Paid'
-                              ? AppColors.primaryGreen.withOpacity(0.1)
-                              : AppColors.lowStockAlert.withOpacity(0.1),
-                          child: Icon(
-                            sale.paymentStatus == 'Paid' ? Icons.check_circle : Icons.pending,
-                            color: sale.paymentStatus == 'Paid' ? AppColors.primaryGreen : AppColors.lowStockAlert,
+          // Recent Transactions List (hidden for Super Admin)
+          if (!isSuperAdmin) ...[
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Recent Sales', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _currentIndex = 3; // Route to Sales list
+                    });
+                  },
+                  child: const Text('View All'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            db.sales.isEmpty
+                ? const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: Text('No transactions recorded yet')),
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: db.sales.length > 5 ? 5 : db.sales.length,
+                    itemBuilder: (ctx, idx) {
+                      final sale = db.sales[idx];
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: sale.paymentStatus == 'Paid'
+                                ? AppColors.primaryGreen.withOpacity(0.1)
+                                : AppColors.lowStockAlert.withOpacity(0.1),
+                            child: Icon(
+                              sale.paymentStatus == 'Paid' ? Icons.check_circle : Icons.pending,
+                              color: sale.paymentStatus == 'Paid' ? AppColors.primaryGreen : AppColors.lowStockAlert,
+                            ),
+                          ),
+                          title: Text(sale.shopName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('${sale.invoiceNumber} • ${DateFormat('dd MMM yy, hh:mm a').format(sale.dateTime)}'),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                rupeeFormat.format(sale.finalAmount),
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textDark),
+                              ),
+                              Text(
+                                sale.paymentStatus,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: sale.paymentStatus == 'Paid' ? AppColors.primaryGreen : AppColors.lowStockAlert,
+                                ),
+                              )
+                            ],
                           ),
                         ),
-                        title: Text(sale.shopName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('${sale.invoiceNumber} • ${DateFormat('dd MMM yy, hh:mm a').format(sale.dateTime)}'),
-                        trailing: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              rupeeFormat.format(sale.finalAmount),
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textDark),
-                            ),
-                            Text(
-                              sale.paymentStatus,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: sale.paymentStatus == 'Paid' ? AppColors.primaryGreen : AppColors.lowStockAlert,
-                              ),
-                            )
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
+          ],
         ],
+      ),
       ),
     );
   }

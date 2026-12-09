@@ -145,7 +145,9 @@ class _LoginScreenState extends State<LoginScreen> {
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: Column(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const CaptainMasalaLogo(size: 130),
@@ -264,6 +266,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: TextStyle(color: AppColors.textLight, fontSize: 12),
               ),
             ],
+          ),
           ),
         ),
       ),
