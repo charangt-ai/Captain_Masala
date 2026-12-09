@@ -1,6 +1,7 @@
 const express = require('express');
 const Product = require('../models/Product');
 const { protect } = require('../middleware/auth');
+const { ensureMasterProductForProduct } = require('../utils/masterProductSync');
 const router = express.Router();
 
 // @desc    Get all products
@@ -21,10 +22,14 @@ router.get('/', protect, async (req, res) => {
 // @access  Private
 router.post('/', protect, async (req, res) => {
   try {
-    const productData = req.body;
+    const productData = { ...req.body };
     if (productData.id) {
       productData._id = productData.id;
     }
+    productData.masterProductId = await ensureMasterProductForProduct(
+      productData,
+      req.body.masterProductName || ''
+    );
     const product = new Product(productData);
     const createdProduct = await product.save();
     res.status(201).json(createdProduct);
@@ -42,6 +47,9 @@ router.put('/:id', protect, async (req, res) => {
     const product = await Product.findById(req.params.id);
     if (product) {
       Object.assign(product, req.body);
+      if (!product.masterProductId) {
+        product.masterProductId = await ensureMasterProductForProduct(product);
+      }
       const updatedProduct = await product.save();
       res.json(updatedProduct);
     } else {

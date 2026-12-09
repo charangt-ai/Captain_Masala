@@ -4,6 +4,7 @@ const MasterProduct = require('../models/MasterProduct');
 const Product = require('../models/Product');
 const InventoryLog = require('../models/InventoryLog');
 const { protect } = require('../middleware/auth');
+const { syncOrphanProductsToMasterProducts } = require('../utils/masterProductSync');
 const router = express.Router();
 
 // @desc    Get all master products
@@ -11,7 +12,8 @@ const router = express.Router();
 // @access  Private
 router.get('/', protect, async (req, res) => {
   try {
-    const masterProducts = await MasterProduct.find({});
+    await syncOrphanProductsToMasterProducts();
+    const masterProducts = await MasterProduct.find({}).sort({ name: 1 });
     res.json(masterProducts);
   } catch (error) {
     console.error(error);

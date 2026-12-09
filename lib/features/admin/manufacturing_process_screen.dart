@@ -427,10 +427,13 @@ class _ManufacturingProcessScreenState extends State<ManufacturingProcessScreen>
       builder: (ctx) {
         return StatefulBuilder(
           builder: (modalContext, setModalState) {
-            final displayList = allProducts.where((p) {
+            final liveProducts = Provider.of<DatabaseService>(modalContext).masterProducts;
+            final sourceList = liveProducts.isNotEmpty ? liveProducts : allProducts;
+            final displayList = sourceList.where((p) {
               if (searchQuery.trim().isEmpty) return true;
               return p.name.toLowerCase().contains(searchQuery.toLowerCase().trim());
-            }).toList();
+            }).toList()
+              ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
             return Padding(
               padding: EdgeInsets.only(
