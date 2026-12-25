@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../core/models/manufacturing_batch.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/permissions.dart';
 import '../reports/batch_report_pdf_generator.dart';
 import '../../core/services/api_config.dart';
@@ -455,8 +456,10 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
       appBar: AppBar(
         title: const Text('Batch Details'),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      body: ResponsiveContainer(
+        maxWidth: 960,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -721,6 +724,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
             const SizedBox(height: 40),
           ],
         ),
+      ),
       ),
     );
   }

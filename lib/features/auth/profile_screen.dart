@@ -4,6 +4,7 @@ import '../../core/permissions.dart';
 import '../../core/services/backup_export_service.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import 'login_screen.dart';
 import '../profile/edit_profile_screen.dart';
 
@@ -40,8 +41,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           )
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      body: ResponsiveContainer(
+        maxWidth: 640,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -131,6 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
           ],
         ),
+      ),
       ),
     );
   }

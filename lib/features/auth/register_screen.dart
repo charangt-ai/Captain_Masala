@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/brand_logo.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -103,7 +104,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: Column(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const CaptainMasalaLogo(size: 100),
@@ -217,6 +220,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),

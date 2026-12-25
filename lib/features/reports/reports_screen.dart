@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
 import '../../core/permissions.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/models/sale.dart';
 import '../../core/models/app_user.dart';
 import '../../core/utils/file_export_helper.dart';
@@ -490,13 +491,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ],
     );
 
+    final responsiveBody = ResponsiveContainer(maxWidth: 1200, child: body);
+
     if (widget.isEmbedded) {
-      return Scaffold(backgroundColor: Colors.grey.shade50, body: body);
+      return Scaffold(backgroundColor: Colors.grey.shade50, body: responsiveBody);
     }
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(title: const Text('Sales Reports')),
-      body: body,
+      body: responsiveBody,
     );
   }
 }

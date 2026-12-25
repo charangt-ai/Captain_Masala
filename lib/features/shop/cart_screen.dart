@@ -5,6 +5,7 @@ import '../../../core/services/database_service.dart';
 import '../../../core/models/customer.dart';
 import '../../../core/models/sale.dart';
 import '../../../core/theme.dart';
+import '../../../core/widgets/responsive_layout.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({Key? key}) : super(key: key);
@@ -123,7 +124,9 @@ class _CartScreenState extends State<CartScreen> {
       ),
       body: cart.items.isEmpty
           ? const Center(child: Text('Your cart is empty', style: TextStyle(fontSize: 18, color: Colors.grey)))
-          : Column(
+          : ResponsiveContainer(
+              maxWidth: 900,
+              child: Column(
               children: [
                 Expanded(
                   child: ListView.builder(
@@ -265,6 +268,7 @@ class _CartScreenState extends State<CartScreen> {
                   ),
                 ),
               ],
+            ),
             ),
     );
   }

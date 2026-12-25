@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/services/database_service.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/models/inventory/finished_goods_batch.dart';
 import 'packaging_allocation_screen.dart';
 
@@ -673,7 +674,9 @@ class _FinishedGoodsScreenState extends State<FinishedGoodsScreen> with SingleTi
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Column(
+          : ResponsiveContainer(
+              maxWidth: 1050,
+              child: Column(
               children: [
                 _buildSummaryHeader(),
                 Expanded(
@@ -702,6 +705,7 @@ class _FinishedGoodsScreenState extends State<FinishedGoodsScreen> with SingleTi
                   ),
                 ),
               ],
+            ),
             ),
     );
   }

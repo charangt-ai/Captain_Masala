@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/services/database_service.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/models/production_plan.dart';
 import '../../core/models/master_product.dart';
 import '../../core/models/manufacturing_batch.dart';
@@ -288,8 +289,10 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Padding(
-              padding: const EdgeInsets.all(16.0),
+          : ResponsiveContainer(
+              maxWidth: 960,
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -624,6 +627,7 @@ class _QualityControlScreenState extends State<QualityControlScreen> {
                   ]
                 ],
               ),
+            ),
             ),
     );
   }

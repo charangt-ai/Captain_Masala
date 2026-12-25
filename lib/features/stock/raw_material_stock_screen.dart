@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/services/api_config.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import 'raw_material_entry_screen.dart';
 import 'raw_material_history_screen.dart';
 
@@ -468,20 +469,23 @@ class _RawMaterialStockScreenState extends State<RawMaterialStockScreen>
                     ],
                   ),
                 )
-              : TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _buildSectionView(
-                      pureMaterials,
-                      'No pure raw materials found.',
-                      false,
-                    ),
-                    _buildSectionView(
-                      rawMasalas,
-                      'No raw masalas / ground powders found.',
-                      true,
-                    ),
-                  ],
+              : ResponsiveContainer(
+                  maxWidth: 1050,
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildSectionView(
+                        pureMaterials,
+                        'No pure raw materials found.',
+                        false,
+                      ),
+                      _buildSectionView(
+                        rawMasalas,
+                        'No raw masalas / ground powders found.',
+                        true,
+                      ),
+                    ],
+                  ),
                 ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {

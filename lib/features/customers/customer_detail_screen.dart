@@ -8,6 +8,7 @@ import '../../core/models/sale.dart';
 import '../../core/permissions.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/utils/file_export_helper.dart';
 import 'customer_form_dialog.dart';
 import '../sales/invoice_generator.dart';
@@ -106,8 +107,10 @@ class CustomerDetailScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      body: ResponsiveContainer(
+        maxWidth: 960,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -515,6 +518,7 @@ class CustomerDetailScreen extends StatelessWidget {
                   ),
           ],
         ),
+      ),
       ),
     );
   }

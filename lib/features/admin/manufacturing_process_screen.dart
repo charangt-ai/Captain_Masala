@@ -7,6 +7,7 @@ import '../../core/models/inventory/raw_material.dart';
 import '../../core/models/master_product.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/permissions.dart';
 import 'batch_detail_screen.dart';
 
@@ -1130,11 +1131,14 @@ class _ManufacturingProcessScreenState extends State<ManufacturingProcessScreen>
             ],
           ),
         ),
-        body: TabBarView(
-          children: [
-            _buildNewBatchTab(db),
-            const _MonthlyBatchList(),
-          ],
+        body: ResponsiveContainer(
+          maxWidth: 1050,
+          child: TabBarView(
+            children: [
+              _buildNewBatchTab(db),
+              const _MonthlyBatchList(),
+            ],
+          ),
         ),
       ),
     );

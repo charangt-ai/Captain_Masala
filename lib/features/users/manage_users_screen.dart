@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/services/database_service.dart';
 import '../../core/models/app_user.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/permissions.dart';
 import 'user_profile_view_screen.dart';
 
@@ -230,11 +231,14 @@ class _ManageUsersScreenState extends State<ManageUsersScreen> {
         ),
         body: _isLoading 
           ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              children: [
-                _buildActiveUsersList(),
-                _buildPendingUsersList(),
-              ],
+          : ResponsiveContainer(
+              maxWidth: 1000,
+              child: TabBarView(
+                children: [
+                  _buildActiveUsersList(),
+                  _buildPendingUsersList(),
+                ],
+              ),
             ),
       ),
     );

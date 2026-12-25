@@ -7,6 +7,7 @@ import '../../core/models/product.dart';
 import '../../core/models/sale.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/utils/file_export_helper.dart';
 import 'invoice_generator.dart';
 
@@ -279,8 +280,10 @@ class _SalesEntryScreenState extends State<SalesEntryScreen> {
       appBar: AppBar(
         title: Text(widget.editSale != null ? 'Edit Order' : 'Record Wholesale Sale'),
       ),
-      body: Form(
-        key: _formKey,
+      body: ResponsiveContainer(
+        maxWidth: 900,
+        child: Form(
+          key: _formKey,
         child: Column(
           children: [
             Expanded(
@@ -577,6 +580,7 @@ class _SalesEntryScreenState extends State<SalesEntryScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

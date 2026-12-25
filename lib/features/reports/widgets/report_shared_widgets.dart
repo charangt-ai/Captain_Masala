@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../../core/theme.dart';
 import '../../../core/utils/file_export_helper.dart';
+import '../../../core/widgets/responsive_layout.dart';
 
 class ReportFormatters {
   static final NumberFormat inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
@@ -299,7 +300,7 @@ class ReportStateView extends StatelessWidget {
         ),
       );
     }
-    return child;
+    return ResponsiveContainer(maxWidth: 1150, child: child);
   }
 }
 

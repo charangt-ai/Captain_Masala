@@ -7,6 +7,7 @@ import '../../core/models/customer.dart';
 import '../../core/models/sale.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/permissions.dart';
 import '../../core/utils/file_export_helper.dart';
 import 'invoice_generator.dart';
@@ -121,8 +122,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       appBar: AppBar(
         title: Text('Order Details - ${sale.invoiceNumber}'),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+      body: ResponsiveContainer(
+        maxWidth: 920,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -520,6 +523,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             const SizedBox(height: 40),
           ],
         ),
+      ),
       ),
     );
   }

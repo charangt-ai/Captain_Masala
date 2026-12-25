@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/models/product.dart';
 import '../../core/models/product_category.dart';
 import '../../core/models/inventory/finished_goods_batch.dart';
@@ -886,8 +887,10 @@ class _PackagingAllocationScreenState extends State<PackagingAllocationScreen> {
           ),
         ],
       ),
-      body: Stack(
-        children: [
+      body: ResponsiveContainer(
+        maxWidth: 960,
+        child: Stack(
+          children: [
           _isLoading
               ? const Center(child: CircularProgressIndicator())
               : _errorMessage != null
@@ -1085,6 +1088,7 @@ class _PackagingAllocationScreenState extends State<PackagingAllocationScreen> {
               child: const Center(child: CircularProgressIndicator()),
             ),
         ],
+      ),
       ),
     );
   }

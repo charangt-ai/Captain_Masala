@@ -5,6 +5,7 @@ import '../../core/models/product.dart';
 import '../../core/models/sale.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/responsive_layout.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final Product product;
@@ -349,12 +350,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> with SingleTi
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildHistoryTab(context),
-          _buildEditTab(context),
-        ],
+      body: ResponsiveContainer(
+        maxWidth: 960,
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildHistoryTab(context),
+            _buildEditTab(context),
+          ],
+        ),
       ),
     );
   }
