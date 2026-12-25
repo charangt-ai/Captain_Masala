@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/permissions.dart';
+import '../../core/services/backup_export_service.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
@@ -219,6 +220,18 @@ class SuperAdminReportsHub extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textDark),
                 ),
               ),
+              TextButton.icon(
+                onPressed: () => BackupExportService.showBackupDialog(context),
+                icon: Icon(Icons.cloud_download_outlined, size: 16, color: Colors.indigo.shade700),
+                label: Text('Backup', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.indigo.shade700)),
+                style: TextButton.styleFrom(
+                  backgroundColor: Colors.indigo.shade50,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+              const SizedBox(width: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(

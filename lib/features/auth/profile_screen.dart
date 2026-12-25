@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/permissions.dart';
+import '../../core/services/backup_export_service.dart';
 import '../../core/services/database_service.dart';
 import '../../core/theme.dart';
 import 'login_screen.dart';
@@ -113,6 +115,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
             ),
+            if (Permissions.isSuperAdmin(Provider.of<DatabaseService>(context).currentUserProfile?.role)) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => BackupExportService.showBackupDialog(context),
+                icon: const Icon(Icons.cloud_download_outlined),
+                label: const Text('Download Data Backup'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.indigo.shade700,
+                  side: BorderSide(color: Colors.indigo.shade300),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+            ],
 
           ],
         ),

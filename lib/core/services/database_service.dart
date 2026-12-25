@@ -1778,4 +1778,22 @@ class DatabaseService extends ChangeNotifier {
       };
     }
   }
+
+  Future<Map<String, dynamic>> fetchFullBackup() async {
+    try {
+      final res = await http
+          .get(Uri.parse('${ApiConfig.baseUrl}/backup/export'), headers: await _getHeaders())
+          .timeout(const Duration(seconds: 45));
+      final decoded = json.decode(res.body);
+      if (res.statusCode == 200 && decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      return {
+        'success': false,
+        'message': (decoded is Map ? decoded['message'] : null) ?? 'Backup failed (${res.statusCode})',
+      };
+    } catch (e) {
+      return {'success': false, 'message': 'Network error: $e'};
+    }
+  }
 }

@@ -34,6 +34,7 @@ const finishedGoodsRoutes = require('./routes/finishedGoods');
 const batchCostingRoutes = require('./routes/batchCosting');
 const { protect } = require('./middleware/auth');
 const reportsRoutes = require('./routes/reports');
+const backupRoutes = require('./routes/backup');
 const { setupCronJobs } = require('./cron/scheduler');
 
 // Real-time SSE sync clients
@@ -105,12 +106,13 @@ app.use('/api/quality-control', qualityControlRoutes);
 app.use('/api/finished-goods', finishedGoodsRoutes);
 app.use('/api/batch-costing', batchCostingRoutes);
 app.use('/api/reports', reportsRoutes);
+app.use('/api/backup', backupRoutes);
 
 // Initialize Cron Jobs
 setupCronJobs();
 
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', version: '2026.12.09.1', timestamp: new Date().toISOString() });
+  res.status(200).json({ status: 'ok', version: '2026.12.25.1', timestamp: new Date().toISOString() });
 });
 
 app.get('/', (req, res) => {
